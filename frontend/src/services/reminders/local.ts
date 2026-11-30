@@ -1,31 +1,136 @@
+// import { Platform } from 'react-native';
+// import * as Notifications from 'expo-notifications';
+// import type { ScheduleSlot } from '../../types/models';
+
+// Notifications.setNotificationHandler({ handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }) });
+// export async function scheduleCheckIn(plantName: string, date: Date): Promise<string> {
+//   if (date.getTime() <= Date.now()) throw new Error('Choose a future date and time.');
+//   if (Platform.OS === 'android') await Notifications.setNotificationChannelAsync('care-check-in', { name: 'Plant care check-ins', importance: 3 });
+//   const existing = await Notifications.getPermissionsAsync();
+//   const permission = existing.granted ? existing : await Notifications.requestPermissionsAsync();
+//   if (!permission.granted) throw new Error('Reminder not enabled: notification permission denied.');
+//   return Notifications.scheduleNotificationAsync({ content: { title: `Check ${plantName}`, body: 'Time for your plant care check-in.' }, trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date, ...(Platform.OS === 'android' ? { channelId: 'care-check-in' } : {}) } });
+// }
+// export async function cancelCheckIn(id?: string) { if (id) await Notifications.cancelScheduledNotificationAsync(id); }
+
+// /**
+//  * Replace a schedule's reminders: cancels the old ones, then (when `on`) schedules one
+//  * notification per future, unfinished step. Web has no local notifications, so it only keeps the setting.
+//  */
+// export async function syncSlotReminders(plantName: string, slots: ScheduleSlot[], on: boolean, oldIds: string[] = []): Promise<string[]> {
+//   await Promise.all(oldIds.map((id) => Notifications.cancelScheduledNotificationAsync(id).catch(() => undefined)));
+//   if (!on || Platform.OS === 'web') return [];
+//   if (Platform.OS === 'android') await Notifications.setNotificationChannelAsync('care-check-in', { name: 'Plant care check-ins', importance: 3 });
+//   const existing = await Notifications.getPermissionsAsync();
+//   const permission = existing.granted ? existing : await Notifications.requestPermissionsAsync();
+//   if (!permission.granted) throw new Error('Notifications are off for this app.');
+//   const now = Date.now();
+//   const due = slots.map((slot) => ({ slot, date: slotDate(slot) })).filter((item) => !item.slot.done && item.date.getTime() > now).slice(0, 40);
+//   return Promise.all(due.map(({ slot, date }) => Notifications.scheduleNotificationAsync({ content: { title: plantName, body: slot.task }, trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date, ...(Platform.OS === 'android' ? { channelId: 'care-check-in' } : {}) } })));
+// }
+// export function slotDate(slot: ScheduleSlot) { const d = new Date(`${slot.date}T00:00:00`); d.setMinutes(slot.time); return d; }
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import type { ScheduleSlot } from '../../types/models';
 
-Notifications.setNotificationHandler({ handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }) });
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+  }),
+});
+
+async function ensurePermission(): Promise<void> {
+  if (Platform.OS === 'web') return;
+  if (Platform.OS === 'android') {
+    await Notifications.setNotificationChannelAsync('care-check-in', {
+      name: 'Plant care check-ins',
+      importance: Notifications.AndroidImportance.HIGH,
+    });
+  }
+  const existing = await Notifications.getPermissionsAsync();
+  const isAllowed =
+    existing.granted ||
+    existing.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
+  if (isAllowed) return;
+
+  const requested = await Notifications.requestPermissionsAsync({
+    ios: { allowAlert: true, allowBadge: true, allowSound: true },
+  });
+  const grantedAfter =
+    requested.granted ||
+    requested.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
+  if (!grantedAfter) {
+    throw new Error('Notifications are disabled in iPhone Settings > Expo Go > Notifications.');
+  }
+}
+
 export async function scheduleCheckIn(plantName: string, date: Date): Promise<string> {
   if (date.getTime() <= Date.now()) throw new Error('Choose a future date and time.');
-  if (Platform.OS === 'android') await Notifications.setNotificationChannelAsync('care-check-in', { name: 'Plant care check-ins', importance: 3 });
-  const existing = await Notifications.getPermissionsAsync();
-  const permission = existing.granted ? existing : await Notifications.requestPermissionsAsync();
-  if (!permission.granted) throw new Error('Reminder not enabled: notification permission denied.');
-  return Notifications.scheduleNotificationAsync({ content: { title: `Check ${plantName}`, body: 'Time for your plant care check-in.' }, trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date, ...(Platform.OS === 'android' ? { channelId: 'care-check-in' } : {}) } });
+  await ensurePermission();
+  return Notifications.scheduleNotificationAsync({
+    content: {
+      title: `Check ${plantName}`,
+      body: 'Time for your plant care check-in.',
+      sound: true,
+    },
+    trigger: {
+      type: Notifications.SchedulableTriggerInputTypes.DATE,
+      date,
+      ...(Platform.OS === 'android' ? { channelId: 'care-check-in' } : {}),
+    },
+  });
 }
-export async function cancelCheckIn(id?: string) { if (id) await Notifications.cancelScheduledNotificationAsync(id); }
+
+export async function cancelCheckIn(id?: string) {
+  if (id) await Notifications.cancelScheduledNotificationAsync(id);
+}
 
 /**
  * Replace a schedule's reminders: cancels the old ones, then (when `on`) schedules one
- * notification per future, unfinished step. Web has no local notifications, so it only keeps the setting.
+ * notification per future, unfinished step.
  */
-export async function syncSlotReminders(plantName: string, slots: ScheduleSlot[], on: boolean, oldIds: string[] = []): Promise<string[]> {
-  await Promise.all(oldIds.map((id) => Notifications.cancelScheduledNotificationAsync(id).catch(() => undefined)));
+export async function syncSlotReminders(
+  plantName: string,
+  slots: ScheduleSlot[],
+  on: boolean,
+  oldIds: string[] = [],
+): Promise<string[]> {
+  await Promise.all(
+    oldIds.map((id) => Notifications.cancelScheduledNotificationAsync(id).catch(() => undefined)),
+  );
   if (!on || Platform.OS === 'web') return [];
-  if (Platform.OS === 'android') await Notifications.setNotificationChannelAsync('care-check-in', { name: 'Plant care check-ins', importance: 3 });
-  const existing = await Notifications.getPermissionsAsync();
-  const permission = existing.granted ? existing : await Notifications.requestPermissionsAsync();
-  if (!permission.granted) throw new Error('Notifications are off for this app.');
+
+  await ensurePermission();
   const now = Date.now();
-  const due = slots.map((slot) => ({ slot, date: slotDate(slot) })).filter((item) => !item.slot.done && item.date.getTime() > now).slice(0, 40);
-  return Promise.all(due.map(({ slot, date }) => Notifications.scheduleNotificationAsync({ content: { title: plantName, body: slot.task }, trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date, ...(Platform.OS === 'android' ? { channelId: 'care-check-in' } : {}) } })));
+  const due = slots
+    .map((slot) => ({ slot, date: slotDate(slot) }))
+    .filter((item) => !item.slot.done && item.date.getTime() > now)
+    .slice(0, 40);
+
+  return Promise.all(
+    due.map(({ slot, date }) =>
+      Notifications.scheduleNotificationAsync({
+        content: {
+          title: plantName,
+          body: slot.task,
+          sound: true,
+        },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DATE,
+          date,
+          ...(Platform.OS === 'android' ? { channelId: 'care-check-in' } : {}),
+        },
+      }),
+    ),
+  );
 }
-export function slotDate(slot: ScheduleSlot) { const d = new Date(`${slot.date}T00:00:00`); d.setMinutes(slot.time); return d; }
+
+export function slotDate(slot: ScheduleSlot) {
+  const [y, m, d] = slot.date.split('-').map(Number);
+  const hours = Math.floor(slot.time / 60);
+  const mins = slot.time % 60;
+  return new Date(y, (m || 1) - 1, d || 1, hours, mins, 0, 0);
+}
