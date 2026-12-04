@@ -34,7 +34,7 @@ export default function Gallery() {
         <PersistedPhoto uri={photo.photoUri!} height={110} cover />
         {plantId === 'all' ? <View style={s.tag}><Text style={s.tagText} numberOfLines={1}>{plantName(photo.plantId)}</Text></View> : null}
       </Pressable>)}</View>
-    </View>) : <View style={s.empty}><Icon name="images-outline" size={30} color={theme.sage} /><Text style={s.emptyText}>No photos yet.</Text>{data.plants.length ? <Button label="Open Journal" icon="leaf-outline" onPress={() => router.push('/journal')} outline /> : null}</View>}
+    </View>) : <View style={s.empty}><Icon name="images-outline" size={30} color={theme.sage} /><Text style={s.emptyText}>No photos yet.</Text>{data.plants.length ? <Button label="My Plants" icon="leaf-outline" onPress={() => router.navigate('/plants')} outline /> : null}</View>}
 
     <Modal visible={!!open} transparent animationType="fade" onRequestClose={() => setOpen(null)}>
       <Pressable style={s.backdrop} onPress={() => setOpen(null)} accessibilityLabel="Close photo">

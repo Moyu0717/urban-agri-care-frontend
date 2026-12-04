@@ -8,8 +8,8 @@ import { useLocalStore } from '../services/storage/LocalStore';
 import { Dialog, PopIn, useToast } from '../components/Motion';
 import PlantPicker from '../components/PlantPicker';
 import { formatTime } from '../services/routine/schedule';
-import { currentStreak, scheduleDays } from '../services/routine/streak';
-import StreakRow from '../components/Streak';
+import { currentStreak, isKeySlot, scheduleDays } from '../services/routine/streak';
+import StreakRow, { FLAME } from '../components/Streak';
 import { useToggleSlot } from '../services/routine/useToggleSlot';
 import type { CarePlan, Plant } from '../types/models';
 import { font, shadow, theme, type, lineHeight } from '../theme';
@@ -68,7 +68,7 @@ export default function CarePlanScreen() {
     try { const result = await toggleSlotIn(plan.id, slotId); if (result?.allDone) setCelebrate(true); }
     catch { setMessage('Care moment was not saved.'); }
   };
-  return <Page title="Care Plan" back right={plan ? <RoundButton icon="book-outline" label="Open Plant Journal" onPress={() => router.push({ pathname: '/journal', params: { plantId: plan.plantId } })} /> : undefined}>
+  return <Page title="Care Plan" back right={plan ? <RoundButton showLabel icon="book-outline" label="Journal" onPress={() => router.push({ pathname: '/journal', params: { plantId: plan.plantId } })} /> : undefined}>
     {storeError ? <Banner tone="error" text={storeError} /> : null}<Notice message={message} onClear={() => setMessage('')} />
     {!plan ? <>
       <PlantPicker plants={data.plants} name={name} selectedId={plantId} error={fieldError} onChange={(value, id) => { setName(value); setPlantId(id); setFieldError(''); }} />
@@ -91,6 +91,7 @@ export default function CarePlanScreen() {
           {canTick ? <PopIn key={slot.done ? 'on' : 'off'}><View style={[s.check, slot.done && s.checkOn]}>{slot.done ? <Icon name="checkmark" size={16} color="#fff" /> : null}</View></PopIn> : null}
           <Text style={s.upTime}>{canTick ? formatTime(slot.time) : `${new Date(`${slot.date}T00:00:00`).toLocaleDateString(LOCALE, { weekday: 'short' })} ${formatTime(slot.time)}`}</Text>
           <Text style={[s.upTask, slot.done && s.taskDone]} numberOfLines={2}>{slot.task}</Text>
+          {isKeySlot(slot) ? <Icon name="star" size={14} color={FLAME} /> : null}
         </Pressable>; })}
         <Button small outline={!!plan.schedule} label={plan.schedule ? 'Edit' : 'Plan schedule'} icon={plan.schedule ? 'create-outline' : 'time-outline'} onPress={() => router.push({ pathname: '/routine', params: { planId: plan.id, ...(plan.schedule ? { edit: '1' } : {}) } })} />
       </Card>

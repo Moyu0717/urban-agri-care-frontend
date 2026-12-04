@@ -6,6 +6,7 @@ import { Banner, Button, Icon, Page, ui, Notice } from '../components/Ui';
 import { useLocalStore } from '../services/storage/LocalStore';
 import { font, shadow, theme, type, lineHeight } from '../theme';
 import { effective } from '../services/feedback/corrections';
+import { displayCondition } from '../data/labels';
 
 const DAY = 86400000;
 
@@ -23,7 +24,7 @@ export default function ShareCard() {
   const observation = data.journal.filter((item) => item.plantId === plantId && item.kind === 'observation').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
   const start = diagnoses[0]?.createdAt ?? plant?.createdAt;
   const days = start ? Math.max(1, Math.floor((now - new Date(start).getTime()) / DAY) + 1) : 1;
-  const condition = diagnoses[0]?.condition;
+  const condition = diagnoses[0] ? displayCondition(diagnoses[0].condition) : undefined;
   const first = photos[0];
   const latest = photos.length > 1 ? photos[photos.length - 1] : undefined;
 

@@ -30,19 +30,39 @@
 // }
 // export function slotDate(slot: ScheduleSlot) { const d = new Date(`${slot.date}T00:00:00`); d.setMinutes(slot.time); return d; }
 import { Platform } from 'react-native';
-import * as Notifications from 'expo-notifications';
+import type * as NotificationsModule from 'expo-notifications';
 import type { ScheduleSlot } from '../../types/models';
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
-});
+type NotificationsApi = typeof NotificationsModule;
+let loaded: NotificationsApi | null | undefined;
 
-async function ensurePermission(): Promise<void> {
+/**
+ * Loads expo-notifications on first use instead of at app start. If its native modules are missing
+ * (for example in a version of Expo Go without them), reminders are turned off instead of crashing the app.
+ */
+function notifications(): NotificationsApi | null {
+  if (loaded !== undefined) return loaded;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const mod = require('expo-notifications') as NotificationsApi;
+    mod.setNotificationHandler({
+      handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: false }),
+    });
+    loaded = mod;
+  } catch (error) {
+    console.warn('[reminders] notifications unavailable:', error);
+    loaded = null;
+  }
+  return loaded;
+}
+
+function requireNotifications(): NotificationsApi {
+  const mod = notifications();
+  if (!mod) throw new Error('Reminders are not available in this build of the app.');
+  return mod;
+}
+
+async function ensurePermission(Notifications: NotificationsApi): Promise<void> {
   if (Platform.OS === 'web') return;
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('care-check-in', {
@@ -69,7 +89,8 @@ async function ensurePermission(): Promise<void> {
 
 export async function scheduleCheckIn(plantName: string, date: Date): Promise<string> {
   if (date.getTime() <= Date.now()) throw new Error('Choose a future date and time.');
-  await ensurePermission();
+  const Notifications = requireNotifications();
+  await ensurePermission(Notifications);
   return Notifications.scheduleNotificationAsync({
     content: {
       title: `Check ${plantName}`,
@@ -85,7 +106,7 @@ export async function scheduleCheckIn(plantName: string, date: Date): Promise<st
 }
 
 export async function cancelCheckIn(id?: string) {
-  if (id) await Notifications.cancelScheduledNotificationAsync(id);
+  if (id) await notifications()?.cancelScheduledNotificationAsync(id);
 }
 
 /**
@@ -98,12 +119,14 @@ export async function syncSlotReminders(
   on: boolean,
   oldIds: string[] = [],
 ): Promise<string[]> {
+  const Notifications = Platform.OS === 'web' ? null : notifications();
+  if (!Notifications) return [];
   await Promise.all(
     oldIds.map((id) => Notifications.cancelScheduledNotificationAsync(id).catch(() => undefined)),
   );
   if (!on || Platform.OS === 'web') return [];
 
-  await ensurePermission();
+  await ensurePermission(Notifications);
   const now = Date.now();
   const due = slots
     .map((slot) => ({ slot, date: slotDate(slot) }))

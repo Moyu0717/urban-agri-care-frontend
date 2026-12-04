@@ -9,6 +9,8 @@ import { ToastProvider } from '../components/Motion';
 import { LocalStoreProvider } from '../services/storage/LocalStore';
 import { font } from '../theme';
 
+const tabScreens = ['index', 'schedule', 'plants', 'history', 'welcome'];
+
 export default function Layout() {
   // One font family for the whole app. Bundled with the app, so it works offline and in Expo Go.
   const [loaded, failed] = useFonts({
@@ -18,5 +20,5 @@ export default function Layout() {
     [font.bold]: PlusJakartaSans_700Bold,
   });
   if (!loaded && !failed) return null;
-  return <LocalStoreProvider><ToastProvider><StatusBar style="dark" /><Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }} /></ToastProvider></LocalStoreProvider>;
+  return <LocalStoreProvider><ToastProvider><StatusBar style="dark" /><Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>{tabScreens.map((name) => <Stack.Screen key={name} name={name} options={{ animation: 'none' }} />)}</Stack></ToastProvider></LocalStoreProvider>;
 }

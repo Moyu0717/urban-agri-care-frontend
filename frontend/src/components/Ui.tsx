@@ -2,21 +2,24 @@ import type { ComponentProps, PropsWithChildren, ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { router } from 'expo-router';
 import { FadeIn, PressScale, useToastMessage } from './Motion';
 import { font, shadow, statusColors, theme, type, lineHeight } from '../theme';
 
-export type IconName = ComponentProps<typeof Ionicons>['name'];
+/** Ionicons name, or `mci:<name>` for a MaterialCommunityIcons glyph (used for crop shapes Ionicons lacks). */
+export type IconName = ComponentProps<typeof Ionicons>['name'] | `mci:${ComponentProps<typeof MaterialCommunityIcons>['name']}`;
 export function Icon({ name, size = 20, color = theme.primary }: { name: IconName; size?: number; color?: string }) {
-  return <Ionicons name={name} size={size} color={color} />;
+  if (name.startsWith('mci:')) return <MaterialCommunityIcons name={name.slice(4) as ComponentProps<typeof MaterialCommunityIcons>['name']} size={size} color={color} />;
+  return <Ionicons name={name as ComponentProps<typeof Ionicons>['name']} size={size} color={color} />;
 }
 
 export type TabKey = 'home' | 'scan' | 'schedule' | 'journal' | 'history';
-const tabs: { key: TabKey; label: string; icon: IconName; activeIcon: IconName; path: '/' | '/scan' | '/schedule' | '/journal' | '/history' }[] = [
+const tabs: { key: TabKey; label: string; icon: IconName; activeIcon: IconName; path: '/' | '/scan' | '/schedule' | '/plants' | '/history' }[] = [
   { key: 'home', label: 'Home', icon: 'home-outline', activeIcon: 'home', path: '/' },
   { key: 'schedule', label: 'Schedule', icon: 'calendar-outline', activeIcon: 'calendar', path: '/schedule' },
   { key: 'scan', label: 'Scan', icon: 'scan-outline', activeIcon: 'scan', path: '/scan' },
-  { key: 'journal', label: 'Journal', icon: 'leaf-outline', activeIcon: 'leaf', path: '/journal' },
+  { key: 'journal', label: 'My Plants', icon: 'leaf-outline', activeIcon: 'leaf', path: '/plants' },
   { key: 'history', label: 'History', icon: 'time-outline', activeIcon: 'time', path: '/history' },
 ];
 
@@ -59,9 +62,11 @@ export function TabBar({ active }: { active: TabKey }) {
   </SafeAreaView>;
 }
 
-export function RoundButton({ icon, label, onPress, filled = false }: { icon: IconName; label: string; onPress: () => void; filled?: boolean }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={6} style={({ pressed }) => [s.round, filled && { backgroundColor: theme.primary }, pressed && { opacity: 0.6 }]}>
+/** Round icon button. `showLabel` turns it into a pill with the label next to the icon, for actions an icon alone can't explain. */
+export function RoundButton({ icon, label, onPress, filled = false, showLabel = false }: { icon: IconName; label: string; onPress: () => void; filled?: boolean; showLabel?: boolean }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={6} style={({ pressed }) => [showLabel ? s.roundLabelled : s.round, filled && { backgroundColor: theme.primary }, pressed && { opacity: 0.6 }]}>
     <Icon name={icon} size={18} color={filled ? '#fff' : theme.text} />
+    {showLabel ? <Text style={[s.roundText, filled && { color: '#fff' }]}>{label}</Text> : null}
   </Pressable>;
 }
 
@@ -93,10 +98,11 @@ export function Chip({ icon, label, active = false, onPress }: { icon: IconName;
 }
 
 /** Horizontal selectable pill (for choosing a plant or an option). */
-export function Choice({ label, active, onPress, icon }: { label: string; active: boolean; onPress: () => void; icon?: IconName }) {
-  return <Pressable accessibilityRole="radio" accessibilityState={{ selected: active }} onPress={onPress} style={[s.choice, active && s.choiceOn]}>
+/** `fill`: share one row equally with its siblings instead of wrapping. */
+export function Choice({ label, active, onPress, icon, fill = false }: { label: string; active: boolean; onPress: () => void; icon?: IconName; fill?: boolean }) {
+  return <Pressable accessibilityRole="radio" accessibilityState={{ selected: active }} onPress={onPress} style={[s.choice, fill && s.choiceFill, active && s.choiceOn]}>
     <Icon name={active ? 'checkmark-circle' : (icon ?? 'ellipse-outline')} size={18} color={active ? '#fff' : theme.sage} />
-    <Text style={[s.choiceText, active && { color: '#fff' }]}>{label}</Text>
+    <Text style={[s.choiceText, active && { color: '#fff' }]} numberOfLines={fill ? 1 : undefined} adjustsFontSizeToFit={fill} minimumFontScale={0.75}>{label}</Text>
   </Pressable>;
 }
 
@@ -186,6 +192,8 @@ const s = StyleSheet.create({
   title: { fontFamily: font.bold, letterSpacing: -0.3, fontSize: type.display, lineHeight: lineHeight(type.display), color: theme.text, marginBottom: 8 },
   subtitle: { color: theme.muted, fontFamily: font.regular, fontSize: type.body, lineHeight: lineHeight(type.body), marginBottom: 12 },
   round: { width: 36, height: 36, borderRadius: 18, backgroundColor: theme.surface, alignItems: 'center', justifyContent: 'center', ...shadow },
+  roundLabelled: { height: 36, borderRadius: 18, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: theme.surface, ...shadow },
+  roundText: { fontFamily: font.medium, fontSize: type.small, color: theme.text },
   button: { minHeight: 44, paddingHorizontal: 16, paddingVertical: 9, borderRadius: 14, backgroundColor: theme.primary, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 7, marginVertical: 4 },
   buttonSmall: { minHeight: 34, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, marginVertical: 0 },
   buttonText: { color: '#fff', fontSize: type.body, fontFamily: font.semibold, textAlign: 'center' },
@@ -201,6 +209,7 @@ const s = StyleSheet.create({
   chipBox: { width: 48, height: 48, borderRadius: 15, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border, alignItems: 'center', justifyContent: 'center', marginBottom: 5 },
   chipBoxOn: { backgroundColor: theme.primary, borderColor: theme.primary },
   chipLabel: { fontFamily: font.regular, fontSize: type.caption, color: theme.muted, textAlign: 'center' },
+  choiceFill: { flexGrow: 1, flexShrink: 1, justifyContent: 'center', gap: 4, paddingHorizontal: 7 },
   choice: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 11, borderRadius: 999, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border },
   choiceOn: { backgroundColor: theme.primary, borderColor: theme.primary },
   choiceText: { color: theme.text, fontSize: type.small, fontFamily: font.medium },

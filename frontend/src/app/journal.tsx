@@ -83,7 +83,7 @@
 //   </Page>;
 // }
 // const s = StyleSheet.create({
-//   hero: { height: 190, borderRadius: 24, backgroundColor: theme.surfaceAlt, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', marginBottom: -28 },
+//   hero: { height: 190, borderRadius: 24, backgroundColor: theme.surfaceAlt, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', marginBottom: 14 },
 //   sheet: { backgroundColor: theme.surface, borderRadius: 22, padding: 16, marginBottom: 14, ...shadow },
 //   metaRow: { flexDirection: 'row', alignItems: 'center', columnGap: 16, rowGap: 6, flexWrap: 'wrap', marginTop: 10 },
 //   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -102,8 +102,8 @@
 
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
-import { Banner, Button, Card, Chip, Icon, Info, InputAction, LeafArt, Page, Pill, RoundButton, Row, SectionTitle, ui, type IconName, Notice } from '../components/Ui';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { Banner, Button, Chip, Icon, Info, InputAction, LeafArt, Page, SectionTitle, ui, type IconName, Notice } from '../components/Ui';
 import PersistedPhoto from '../components/PersistedPhoto';
 import { useLocalStore } from '../services/storage/LocalStore';
 import { choosePhoto } from '../services/storage/photos';
@@ -111,16 +111,16 @@ import type { JournalEntry } from '../types/models';
 import { font, shadow, theme, type, lineHeight } from '../theme';
 import { formatWhen, plural } from '../utils/dates';
 import { effective } from '../services/feedback/corrections';
+import { displayCondition } from '../data/labels';
 
 export default function Journal() {
   const { plantId: routePlantId } = useLocalSearchParams<{ plantId?: string }>();
   const { data, update, error: storeError } = useLocalStore();
-  const [chosenId, setChosenId] = useState('');
   const [note, setNote] = useState('');
   const [message, setMessage] = useState('');
   const [renaming, setRenaming] = useState(false);
   const [newName, setNewName] = useState('');
-  const plantId = routePlantId ?? chosenId;
+  const plantId = routePlantId ?? '';
   const plant = data.plants.find((item) => item.id === plantId);
   const entries = data.journal.filter((item) => item.plantId === plantId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const diagnoses = data.diagnoses.map(effective).filter((item) => item.plantId === plantId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -146,23 +146,14 @@ export default function Journal() {
     } catch (cause) { setMessage(`Photo was not saved: ${String(cause)}`); }
   };
   const timeline = [
-    ...diagnoses.map((item) => ({ id: item.id, kind: 'diagnosis' as const, createdAt: item.createdAt, text: `Scan: ${item.condition}`, photoUri: item.photoUri })),
+    ...diagnoses.map((item) => ({ id: item.id, kind: 'diagnosis' as const, createdAt: item.createdAt, text: `Scan: ${displayCondition(item.condition)}`, photoUri: item.photoUri })),
     ...entries.filter((entry) => entry.kind !== 'task' || data.plans.some((plan) => plan.plantId === plantId && plan.tasks.some((task) => task.id === entry.taskId && task.done))),
   ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const latestPhoto = entries.find((entry) => entry.photoUri)?.photoUri ?? diagnoses.find((item) => item.photoUri)?.photoUri;
   const kindIcon = (kind: string): IconName => ({ diagnosis: 'bug-outline', photo: 'camera-outline', task: 'checkmark-done-outline', observation: 'eye-outline', note: 'create-outline' } as Record<string, IconName>)[kind] ?? 'ellipse-outline';
-  if (!plant) return <Page title="Plant Journal" tab="journal">
-    {storeError ? <Banner tone="error" text={storeError} /> : null}<Notice message={message} onClear={() => setMessage('')} />
-    {data.plants.length ? data.plants.map((item) => {
-      const journalPhoto = data.journal.filter((entry) => entry.plantId === item.id && entry.photoUri).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.photoUri;
-      const scanPhoto = data.diagnoses.map(effective).filter((d) => d.plantId === item.id && d.photoUri).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.photoUri;
-      const photo = journalPhoto ?? scanPhoto;
-      const count = data.journal.filter((entry) => entry.plantId === item.id).length + data.diagnoses.filter((d) => d.plantId === item.id).length;
-      return <Row key={item.id} title={item.name} subtitle={item.crop} thumb={photo ? <PersistedPhoto uri={photo} height={68} cover /> : undefined} meta={<Pill label={`${count} ${count === 1 ? 'entry' : 'entries'}`} tone="neutral" />} onPress={() => setChosenId(item.id)} />;
-    }) : <Card tone="soft"><Info>No plants yet.</Info></Card>}
-    <Button label="Photo Gallery" icon="images-outline" onPress={() => router.push('/gallery')} outline />
-  </Page>;
-  return <Page back={!!routePlantId} tab={routePlantId ? undefined : 'journal'} right={!routePlantId ? <RoundButton icon="swap-horizontal" label="Switch plant" onPress={() => setChosenId('')} /> : undefined} hero={<View style={s.hero}>{latestPhoto ? <PersistedPhoto uri={latestPhoto} height={190} cover /> : <LeafArt size={130} />}</View>}>
+  // The plant list now lives in the My Plants tab; this screen is always one plant's journal.
+  if (!plant) return <Redirect href="/plants" />;
+  return <Page back hero={<View style={s.hero}>{latestPhoto ? <PersistedPhoto uri={latestPhoto} height={190} cover /> : <LeafArt size={130} />}</View>}>
     {storeError ? <Banner tone="error" text={storeError} /> : null}
     <View style={s.sheet}>
       {renaming ? <InputAction icon="pricetag-outline" placeholder="Plant nickname" value={newName} onChangeText={setNewName} action="Save" onAction={() => void rename()} /> : <View style={s.nameRow}>
@@ -190,7 +181,7 @@ export default function Journal() {
   </Page>;
 }
 const s = StyleSheet.create({
-  hero: { height: 190, borderRadius: 24, backgroundColor: theme.surfaceAlt, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', marginBottom: -28 },
+  hero: { height: 190, borderRadius: 24, backgroundColor: theme.surfaceAlt, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', marginBottom: 14 },
   sheet: { backgroundColor: theme.surface, borderRadius: 22, padding: 16, marginBottom: 14, ...shadow },
   metaRow: { flexDirection: 'row', alignItems: 'center', columnGap: 16, rowGap: 6, flexWrap: 'wrap', marginTop: 10 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },

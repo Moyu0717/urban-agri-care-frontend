@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { Banner, Button, Page } from '../components/Ui';
+import { Banner, Button, Icon, Page, type IconName } from '../components/Ui';
+import { font, shadow, theme, type } from '../theme';
 import PersistedPhoto from '../components/PersistedPhoto';
 import PlantGrowthLoader from '../components/PlantGrowthLoader';
 import { ApiError, apiMode } from '../services/api/client';
@@ -10,6 +11,13 @@ import { uid } from '../services/plants/resolve';
 import { choosePhoto } from '../services/storage/photos';
 import { useLocalStore } from '../services/storage/LocalStore';
 import type { Diagnosis } from '../types/models';
+
+/** Three picture tips for a photo the model can read. */
+const tips: { icon: IconName; label: string }[] = [
+  { icon: 'sunny-outline', label: 'Good light' },
+  { icon: 'leaf-outline', label: 'One leaf' },
+  { icon: 'expand-outline', label: 'Fill the frame' },
+];
 
 export default function Scan() {
   return apiMode === 'live' ? <LiveScan /> : <DemoScan />;
@@ -57,6 +65,7 @@ function LiveScan() {
     {photo ? <PersistedPhoto uri={photo} height={220} cover /> : null}
     {running ? <PlantGrowthLoader active stepMs={420} /> : null}
     {error ? <Banner tone="error" text={error} /> : null}
+    {!photo && !running ? <View style={s.tips}>{tips.map((tip) => <View key={tip.label} style={s.tip}><View style={s.tipIcon}><Icon name={tip.icon} size={26} /></View><Text style={s.tipText}>{tip.label}</Text></View>)}</View> : null}
     {running ? <Button label="Cancel" icon="close" onPress={cancel} outline /> : <View style={{ gap: 10 }}>
       {photo && error ? <Button label="Retry" icon="refresh" onPress={() => void analyse(photo)} /> : null}
       <Button label="Take Photo" icon="camera-outline" onPress={() => void pick('camera')} outline={!!(photo && error)} />
@@ -88,3 +97,10 @@ function DemoScan() {
     <Button label={error ? 'Retry Demo' : 'Cancel'} icon={error ? 'refresh' : 'close'} onPress={() => error ? (setError(''), setRunning(true)) : router.replace('/')} outline />
   </Page>;
 }
+
+const s = StyleSheet.create({
+  tips: { flexDirection: 'row', gap: 10, marginBottom: 16 },
+  tip: { flex: 1, alignItems: 'center', gap: 8, paddingVertical: 14, borderRadius: 16, backgroundColor: theme.surface, ...shadow },
+  tipIcon: { width: 52, height: 52, borderRadius: 16, backgroundColor: theme.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  tipText: { fontFamily: font.semibold, fontSize: type.small, color: theme.text, textAlign: 'center' },
+});

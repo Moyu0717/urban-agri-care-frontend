@@ -37,4 +37,5 @@ for (const options of Object.values(cropLabels)) options.sort((a, b) => Number(b
 
 export const isHealthyLabel = (label: string) => /___healthy$/i.test(label);
 export const labelsFor = (crop: string): LabelOption[] => cropLabels[crop] ?? [{ label: `${crop}___healthy`, condition: 'healthy' }];
-export const displayCondition = (condition: string) => (condition.toLowerCase() === 'healthy' ? 'Healthy' : condition);
+/** Sentence case for every condition, so "healthy", "Leaf Mold" and "Early blight" all read the same way. */
+export const displayCondition = (condition: string) => { const c = condition.trim(); return c ? c.charAt(0).toUpperCase() + c.slice(1).toLowerCase() : c; };

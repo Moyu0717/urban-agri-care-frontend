@@ -1,6 +1,8 @@
 import { isHealthyLabel, parseLabel } from '../../data/labels';
 import type { Diagnosis, DiagnosisStatus, Guidance } from '../../types/models';
 import { ApiError, requestJson } from './client';
+import { buildMultipartFile } from './multipart';
+import { readPhotoAsJpeg } from './nativePhoto';
 import { quickGuidance, treatmentMarkdown } from './guidance';
 
 /** Below this confidence the result is shown as Uncertain instead of a firm answer. */
@@ -59,6 +61,16 @@ export const mimeFor = (uri: string) => mimeTypes[uri.split('?')[0].split('.').p
 // }
 
 export async function diagnosePhoto(uri: string, signal?: AbortSignal): Promise<DiagnoseResult> {
+  const timeout = Number(process.env.EXPO_PUBLIC_DIAGNOSE_TIMEOUT_MS) > 0 ? Number(process.env.EXPO_PUBLIC_DIAGNOSE_TIMEOUT_MS) : 30000;
+  if (typeof document === 'undefined') {
+    // Android/iOS: re-encode to a plain JPEG, max 1024px wide (gallery photos can be HEIC/AVIF/WebP/PNG or huge).
+    // Expo SDK 58's global fetch (expo/fetch) can't send React Native { uri } parts or RN Blobs, so read the JPEG's
+    // bytes and build the multipart body ourselves: the backend gets exactly the image file.
+    const bytes = await readPhotoAsJpeg(uri);
+    if (!bytes.length) throw new ApiError('image', 'The photo could not be read. Try another photo.');
+    const { body, contentType } = buildMultipartFile('file', bytes, 'leaf.jpg', 'image/jpeg');
+    return adaptDiagnosis(await requestJson('/diagnose', { method: 'POST', headers: { 'Content-Type': contentType }, body }, signal, timeout));
+  }
   const form = new FormData();
   const fileResponse = await fetch(uri);
   const rawBlob = await fileResponse.blob();
@@ -70,7 +82,5 @@ export async function diagnosePhoto(uri: string, signal?: AbortSignal): Promise<
 
   const blob = new Blob([rawBlob], { type: finalType });
   form.append('file', blob, `leaf.${ext}`);
-
-  const timeout = Number(process.env.EXPO_PUBLIC_DIAGNOSE_TIMEOUT_MS) > 0 ? Number(process.env.EXPO_PUBLIC_DIAGNOSE_TIMEOUT_MS) : 30000;
   return adaptDiagnosis(await requestJson('/diagnose', { method: 'POST', body: form }, signal, timeout));
 }

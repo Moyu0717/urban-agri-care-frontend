@@ -131,3 +131,31 @@ test('streak counts finished days in a row and does not break on an unfinished t
   assert.deepEqual(days.map((d) => d.state), ['done', 'missed', 'done', 'done', 'today', 'future']);
   assert.equal(currentStreak(days, '2026-11-17'), 2);
 });
+
+test('a day keeps the streak at 60% done, or when every key step is done', async () => {
+  const { scheduleDays } = await import('../src/services/routine/streak');
+  let n = 0;
+  const slot = (date: string, done: boolean, kind: 'water' | 'treat' = 'water', important?: boolean) => ({ id: String(n++), date, time: 480, task: 't', reason: 'r', kind, done, important });
+  const slots = [
+    // 3 of 5 = 60% → counts
+    slot('2026-11-10', true), slot('2026-11-10', true), slot('2026-11-10', true), slot('2026-11-10', false), slot('2026-11-10', false),
+    // 1 of 3 but it is the only key step (treatment) → counts
+    slot('2026-11-11', true, 'treat'), slot('2026-11-11', false), slot('2026-11-11', false),
+    // 1 of 3, key step marked by the user is not done → missed
+    slot('2026-11-12', true), slot('2026-11-12', false, 'water', true), slot('2026-11-12', false),
+    // a treatment the user unmarked is not a key step → 1 of 3 is missed
+    slot('2026-11-13', true, 'treat', false), slot('2026-11-13', false), slot('2026-11-13', false),
+  ];
+  assert.deepEqual(scheduleDays(slots, '2026-11-20').map((d) => d.state), ['done', 'done', 'missed', 'missed']);
+});
+
+test('native upload body is a well-formed multipart file part', async () => {
+  const { buildMultipartFile } = await import('../src/services/api/multipart');
+  const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0x00, 0x0d, 0x0a, 0xff, 0xd9]);
+  const { body, contentType } = buildMultipartFile('file', bytes, 'leaf.jpg', 'image/jpeg', 'B');
+  assert.equal(contentType, 'multipart/form-data; boundary=B');
+  const head = '--B\r\nContent-Disposition: form-data; name="file"; filename="leaf.jpg"\r\nContent-Type: image/jpeg\r\n\r\n';
+  assert.equal(Buffer.from(body.slice(0, head.length)).toString('latin1'), head);
+  assert.deepEqual(body.slice(head.length, head.length + bytes.length), bytes);
+  assert.equal(Buffer.from(body.slice(head.length + bytes.length)).toString('latin1'), '\r\n--B--\r\n');
+});
