@@ -156,7 +156,7 @@
 //   </Page>;
 // }
 // const s = StyleSheet.create({
-//   hero: { height: 190, borderRadius: 24, backgroundColor: theme.surfaceAlt, alignItems: 'center', justifyContent: 'center', marginBottom: -28 },
+//   hero: { height: 190, borderRadius: 24, backgroundColor: theme.surfaceAlt, alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
 //   heroPill: { position: 'absolute', top: 14, left: 14, right: 14, alignItems: 'center' },
 //   sheet: { backgroundColor: theme.surface, borderRadius: 22, padding: 16, marginBottom: 14, ...shadow },
 //   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
@@ -180,6 +180,7 @@
 // });
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { cropIcon } from '../utils/crops';
 import { Animated, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import GuidanceMarkdown from '../components/GuidanceMarkdown';
@@ -257,7 +258,7 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
   };
   if (!diagnosis) return <Page title="Model Result" back><Banner tone="error" text="Diagnosis not found. Return to Home." /><Button label="Home" icon="home" onPress={() => router.replace('/')} /></Page>;
   const facts: { icon: IconName; label: string; value: string }[] = [
-    { icon: 'nutrition-outline', label: 'Crop', value: diagnosis.crop },
+    { icon: cropIcon(diagnosis.crop), label: 'Crop', value: diagnosis.crop },
     ...(diagnosis.correction ? [{ icon: 'hardware-chip-outline' as IconName, label: 'Model said', value: displayCondition(stored?.condition ?? '') }] : diagnosis.confidence !== undefined ? [{ icon: 'analytics-outline' as IconName, label: diagnosis.isMock ? 'Confidence (mock)' : 'Confidence', value: `${Math.round(diagnosis.confidence * 100)}%` }] : []),
   ];
   const tone = statusColors(diagnosis.status);
@@ -291,7 +292,7 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
       setFixing(false); setMode(null); toast('Result corrected');
     } catch (cause) { setFixError(`Could not save: ${String(cause)}`); }
   };
-  return <Page back tint={tone.tint} right={viewOnly ? undefined : <RoundButton icon="time-outline" label="History" onPress={() => router.push('/history')} />} hero={<View style={[s.hero, { backgroundColor: tone.soft }]}>
+  return <Page back tint={tone.tint} right={viewOnly ? undefined : <RoundButton showLabel icon="time-outline" label="History" onPress={() => router.push('/history')} />} hero={<View style={[s.hero, { backgroundColor: tone.soft }]}>
     {diagnosis.photoUri
       ? <PersistedPhoto uri={diagnosis.photoUri} height={190} cover />
       : <PopIn delay={120}><LeafArt size={140} icon={diagnosis.status === 'Healthy' ? 'leaf' : diagnosis.status === 'Unhealthy' ? 'bug-outline' : 'help-circle-outline'} colors={tone} /></PopIn>}
@@ -339,7 +340,7 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
   </Page>;
 }
 const s = StyleSheet.create({
-  hero: { height: 190, borderRadius: 24, overflow: 'hidden', backgroundColor: theme.surfaceAlt, alignItems: 'center', justifyContent: 'center', marginBottom: -28 },
+  hero: { height: 190, borderRadius: 24, overflow: 'hidden', backgroundColor: theme.surfaceAlt, alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
   heroPill: { position: 'absolute', top: 14, left: 14, right: 14, alignItems: 'center' },
   sheet: { backgroundColor: theme.surface, borderRadius: 22, padding: 16, marginBottom: 14, ...shadow },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },

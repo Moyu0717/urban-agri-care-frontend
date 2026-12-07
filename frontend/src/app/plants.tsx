@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import PersistedPhoto from '../components/PersistedPhoto';
-import { Chip, Icon, Info, Page, Pill } from '../components/Ui';
+import { Button, Chip, Icon, Info, Page, Pill } from '../components/Ui';
 import { cropIcon } from '../utils/crops';
 import { useLocalStore } from '../services/storage/LocalStore';
 import { font, shadow, theme, type, statusTone } from '../theme';
@@ -14,13 +14,14 @@ export default function SavedPlants() {
   const crops = [...new Set(data.plants.map((plant) => plant.crop))].sort();
   const [crop, setCrop] = useState('All');
   const list = data.plants.filter((plant) => crop === 'All' || plant.crop === crop);
-  return <Page title="Saved Plants" back>
+  return <Page title="My Plants" tab="journal">
     {data.plants.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filters}>
       <Chip icon="apps-outline" label={`All (${data.plants.length})`} active={crop === 'All'} onPress={() => setCrop('All')} />
       {crops.map((item) => <Chip key={item} icon={cropIcon(item)} label={`${item} (${data.plants.filter((plant) => plant.crop === item).length})`} active={crop === item} onPress={() => setCrop(item)} />)}
     </ScrollView> : null}
     {list.length ? <View style={s.grid}>{list.map((plant) => {
-      const photo = data.journal.filter((entry) => entry.plantId === plant.id && entry.photoUri).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.photoUri;
+      const photo = data.journal.filter((entry) => entry.plantId === plant.id && entry.photoUri).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.photoUri
+        ?? data.diagnoses.filter((item) => item.plantId === plant.id && item.photoUri).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.photoUri;
       const plan = data.plans.find((item) => item.plantId === plant.id);
       const steps = plan?.schedule?.slots ?? []; const done = steps.filter((slot) => slot.done).length;
       const latest = data.diagnoses.map(effective).filter((item) => item.plantId === plant.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
@@ -34,6 +35,7 @@ export default function SavedPlants() {
         </View>
       </Pressable>;
     })}</View> : <View style={s.empty}><Icon name="bookmark-outline" size={28} color={theme.sage} /><Info>No saved plants yet.</Info></View>}
+    <Button label="Photo Gallery" icon="images-outline" onPress={() => router.push('/gallery')} outline />
   </Page>;
 }
 const s = StyleSheet.create({

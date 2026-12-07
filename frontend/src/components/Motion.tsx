@@ -1,5 +1,5 @@
 import { createContext, useCallback, type ComponentProps, useContext, useEffect, useRef, useState, type PropsWithChildren, type ReactNode } from 'react';
-import { AccessibilityInfo, Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, Text, View, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, type PressableProps, type StyleProp, type ViewStyle, useWindowDimensions } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { font, shadow, theme, type, lineHeight } from '../theme';
 
@@ -67,13 +67,27 @@ function usePresence(visible: boolean, reduced: boolean) {
 }
 
 /** Bottom sheet popup with a dimmed backdrop. Tap outside or the handle area to close. */
+/** Height of the on-screen keyboard (0 when hidden). Modals do not resize for the keyboard on Android, so sheets lift themselves. */
+export function useKeyboardHeight() {
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', (e) => setHeight(e.endCoordinates.height));
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setHeight(0));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  return height;
+}
+
 export function Sheet({ visible, onClose, title, children }: PropsWithChildren<{ visible: boolean; onClose: () => void; title?: string }>) {
   const reduced = useReducedMotion();
   const { mounted, value } = usePresence(visible, reduced);
+  const keyboard = useKeyboardHeight();
+  const { height: screenHeight } = useWindowDimensions();
   if (!mounted) return null;
+  const lift = keyboard > 0 ? { bottom: keyboard, maxHeight: Math.max(220, screenHeight - keyboard - 48), paddingBottom: 12 } : null;
   return <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
     <Animated.View style={[s.backdrop, { opacity: value }]}><Pressable accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={onClose} /></Animated.View>
-    <Animated.View style={[s.sheet, { transform: [{ translateY: value.interpolate({ inputRange: [0, 1], outputRange: [500, 0] }) }] }]}>
+    <Animated.View style={[s.sheet, lift, { transform: [{ translateY: value.interpolate({ inputRange: [0, 1], outputRange: [500, 0] }) }] }]}>
       <View style={s.handle} />
       {title ? <View style={s.sheetHead}><Text style={s.sheetTitle}>{title}</Text><Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={10} style={s.close}><Ionicons name="close" size={20} color={theme.text} /></Pressable></View> : null}
       <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ paddingBottom: 8 }} keyboardShouldPersistTaps="handled">{children}</ScrollView>

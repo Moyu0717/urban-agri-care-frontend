@@ -45,8 +45,8 @@ export const type = {
   display: 20,
   title: 16,
   body: 14,
-  small: 12,
-  caption: 10,
+  small: 13,
+  caption: 12,
 } as const;
 export const lineHeight = (size: number) => Math.round(size * (size >= 20 ? 1.25 : 1.45));
 

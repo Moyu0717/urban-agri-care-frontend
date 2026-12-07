@@ -9,6 +9,8 @@ import { syncSlotReminders } from '../services/reminders/local';
 import { PLANNER_SOURCE, defaultRoutine, formatTime, generateSchedule, routinePresets, tasksFromMarkdown } from '../services/routine/schedule';
 import type { Routine, ScheduleSlot } from '../types/models';
 import { font, theme, type, lineHeight } from '../theme';
+import { isKeySlot } from '../services/routine/streak';
+import { FLAME } from '../components/Streak';
 
 const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const isoOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -84,7 +86,7 @@ const presetIcon: Record<string, IconName> = { Office: 'briefcase-outline', Earl
 
   if (!plan) return <Page title="Recovery Schedule" back><Banner tone="error" text="Care Plan not found. Open this from a Care Plan." /><Button label="Home" icon="home-outline" onPress={() => router.replace('/')} /></Page>;
   return <Page title={plant?.name ?? 'Schedule'} back>
-    <View style={ui.rowWrap}>{routinePresets.map((preset) => <Choice key={preset.label} label={preset.label} active={JSON.stringify(preset.routine) === JSON.stringify(routine)} icon={presetIcon[preset.label] ?? 'person-outline'} onPress={() => { setRoutine(preset.routine); setSlots(null); }} />)}</View>
+    <View style={[ui.rowWrap, { flexWrap: 'nowrap', gap: 6 }]}>{routinePresets.map((preset) => <Choice fill key={preset.label} label={preset.label} active={JSON.stringify(preset.routine) === JSON.stringify(routine)} icon={presetIcon[preset.label] ?? 'person-outline'} onPress={() => { setRoutine(preset.routine); setSlots(null); }} />)}</View>
     <Card>
       <TimeRow icon="sunny-outline" label="Wake" value={routine.wake} onChange={(wake) => set({ wake })} />
       <TimeRow icon="car-outline" label="Leave" value={routine.leave} onChange={(leave) => set({ leave })} />
@@ -112,6 +114,7 @@ const presetIcon: Record<string, IconName> = { Office: 'briefcase-outline', Earl
               <View style={s.slotTime}><Text style={s.slotTimeText}>{formatTime(slot.time)}</Text></View>
               <View style={s.slotIcon}><Icon name={kindIcon[slot.kind]} size={15} /></View>
               <Text style={[s.slotTask, { flex: 1 }, !slot.task && { color: theme.muted }]} numberOfLines={open ? undefined : 1}>{slot.task || 'New step'}</Text>
+              {isKeySlot(slot) ? <Icon name="star" size={14} color={FLAME} /> : null}
               <Icon name={open ? 'chevron-up' : 'create-outline'} size={15} color={theme.muted} />
             </Pressable>
             {open ? <View style={s.editor}>
@@ -119,6 +122,7 @@ const presetIcon: Record<string, IconName> = { Office: 'briefcase-outline', Earl
               <View style={s.editRow}>
                 <Stepper icon="calendar-outline" value={dayLabel(slot.date)} onMinus={slot.date > todayIso ? () => patchSlot(slot.id, { date: shiftIso(slot.date, -1) }) : undefined} onPlus={() => patchSlot(slot.id, { date: shiftIso(slot.date, 1) })} />
                 <Stepper icon="time-outline" value={formatTime(slot.time)} onMinus={() => patchSlot(slot.id, { time: (slot.time + 1440 - 15) % 1440 })} onPlus={() => patchSlot(slot.id, { time: (slot.time + 15) % 1440 })} />
+                <Pressable accessibilityRole="switch" accessibilityLabel="Key step" accessibilityState={{ checked: isKeySlot(slot) }} onPress={() => patchSlot(slot.id, { important: !isKeySlot(slot) })} hitSlop={6} style={[s.keyBtn, isKeySlot(slot) && s.keyBtnOn]}><Icon name={isKeySlot(slot) ? 'star' : 'star-outline'} size={15} color={FLAME} /><Text style={s.keyText}>Key</Text></Pressable>
                 <Pressable accessibilityRole="button" accessibilityLabel="Delete step" onPress={() => removeSlot(slot.id)} hitSlop={6} style={s.trash}><Icon name="trash-outline" size={16} color={theme.danger} /></Pressable>
               </View>
             </View> : null}
@@ -181,6 +185,9 @@ const s = StyleSheet.create({
   slotWrap: { borderTopWidth: 1, borderTopColor: theme.border },
   editor: { paddingBottom: 8, gap: 8 },
   editInput: { backgroundColor: theme.surface, borderRadius: 10, borderWidth: 1, borderColor: theme.border, paddingHorizontal: 10, paddingVertical: 8, fontFamily: font.regular, fontSize: type.body, color: theme.text, outlineWidth: 0 },
+  keyBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, height: 34, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface },
+  keyBtnOn: { borderColor: FLAME, backgroundColor: '#FBEBD9' },
+  keyText: { fontFamily: font.medium, fontSize: type.small, color: theme.text },
   editRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: theme.surface, borderRadius: 10, paddingHorizontal: 4, paddingVertical: 3 },
   stepText: { fontFamily: font.semibold, fontSize: type.small, color: theme.text, minWidth: 40, textAlign: 'center' },

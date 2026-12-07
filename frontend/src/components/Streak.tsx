@@ -10,13 +10,13 @@ export const FLAME = '#D9822B';
 
 /** Streak count plus one flame per day: filled when the day is done, outline otherwise. */
 export default function StreakRow({ days, streak, right }: { days: ScheduleDay[]; streak: number; right?: ReactNode }) {
+  const now = new Date(); const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   return <View style={s.row}>
-    <View style={s.head}><Icon name={streak ? 'flame' : 'flame-outline'} size={18} color={FLAME} /><Text style={s.count}>{streak}</Text></View>
+    <View style={s.headRow}><View style={s.head}><Icon name={streak ? 'flame' : 'flame-outline'} size={18} color={FLAME} /><Text style={s.count}>{streak}-day streak</Text></View>{right}</View>
     <View style={s.flames}>{days.map((day) => { const d = new Date(`${day.date}T00:00:00`); return <View key={day.date} style={[s.day, day.state === 'future' && { opacity: 0.4 }]} accessibilityLabel={`${d.toDateString()}: ${day.state}`}>
       <PopIn key={day.state}><Icon name={day.state === 'done' ? 'flame' : 'flame-outline'} size={20} color={day.state === 'missed' ? theme.border : FLAME} /></PopIn>
-      <Text style={[s.label, day.state === 'today' && { color: theme.text, fontFamily: font.bold }]}>{d.toLocaleDateString(LOCALE, { weekday: 'narrow' })}</Text>
+      <Text style={[s.label, day.date === todayIso && { color: theme.text, fontFamily: font.bold }]}>{day.date === todayIso ? 'Today' : d.toLocaleDateString(LOCALE, { weekday: 'short' })}</Text>
     </View>; })}</View>
-    {right}
   </View>;
 }
 
@@ -28,10 +28,11 @@ export function weekWindow(days: ScheduleDay[], today: string) {
 }
 
 const s = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 3, minWidth: 34 },
+  row: { gap: 8 },
+  headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   count: { fontFamily: font.semibold, fontSize: type.body, color: theme.text },
-  flames: { flex: 1, flexDirection: 'row', justifyContent: 'space-between' },
-  day: { alignItems: 'center', gap: 2, minWidth: 24 },
+  flames: { flexDirection: 'row', justifyContent: 'space-around', gap: 4 },
+  day: { alignItems: 'center', gap: 2, minWidth: 30 },
   label: { fontFamily: font.regular, fontSize: type.caption, color: theme.muted },
 });

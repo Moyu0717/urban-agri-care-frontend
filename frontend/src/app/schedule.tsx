@@ -115,10 +115,12 @@ import { formatTime } from '../services/routine/schedule';
 import { useToggleSlot } from '../services/routine/useToggleSlot';
 import type { ScheduleSlot } from '../types/models';
 import { font, shadow, theme, type, lineHeight } from '../theme';
+import { isKeySlot } from '../services/routine/streak';
+import { FLAME } from '../components/Streak';
 import { plural, LOCALE } from '../utils/dates';
 import { effective } from '../services/feedback/corrections';
 
-type Item = { id: string; date: string; time: number; plantName: string; photoUri?: string; planId: string; task: string; note?: string; kind: ScheduleSlot['kind'] | 'checkin'; remind?: boolean; done?: boolean; slotId?: string };
+type Item = { id: string; date: string; time: number; plantName: string; photoUri?: string; planId: string; task: string; note?: string; kind: ScheduleSlot['kind'] | 'checkin'; remind?: boolean; done?: boolean; slotId?: string; key?: boolean };
 const kindIcon: Record<Item['kind'], IconName> = { water: 'water-outline', treat: 'medkit-outline', prune: 'cut-outline', inspect: 'eye-outline', general: 'leaf-outline', checkin: 'notifications-outline' };
 const weekdays = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -149,7 +151,7 @@ export default function Schedule() {
       const journalPhoto = data.journal.filter((j) => j.plantId === plan.plantId && j.photoUri).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.photoUri;
       const photoUri = diagPhoto ?? journalPhoto;
 
-      plan.schedule?.slots.forEach((slot) => list.push({ id: `${plan.id}-${slot.id}`, date: slot.date, time: slot.time, plantName, photoUri, planId: plan.id, task: slot.task, kind: slot.kind, remind: plan.schedule?.remind && !slot.done, done: slot.done, slotId: slot.id }));
+      plan.schedule?.slots.forEach((slot) => list.push({ id: `${plan.id}-${slot.id}`, date: slot.date, time: slot.time, plantName, photoUri, planId: plan.id, task: slot.task, kind: slot.kind, remind: plan.schedule?.remind && !slot.done, done: slot.done, slotId: slot.id, key: isKeySlot(slot) }));
       if (plan.checkInAt) { const d = new Date(plan.checkInAt); list.push({ id: `${plan.id}-checkin`, date: iso(d), time: d.getHours() * 60 + d.getMinutes(), plantName, photoUri, planId: plan.id, task: 'Check-in: look at the plant and add a journal photo', kind: 'checkin' }); }
     });
     return list.sort((a, b) => a.time - b.time);
@@ -190,7 +192,7 @@ export default function Schedule() {
       {group.list.map((item) => <Pressable key={item.id} accessibilityRole="button" onPress={() => router.push({ pathname: '/care-plan', params: { id: item.planId } })} style={({ pressed }) => [s.slot, pressed && { opacity: 0.7 }]}>
         <View style={s.timeCol}><Text style={s.time}>{formatTime(item.time)}</Text><View style={s.timeLine} /></View>
         <View style={s.slotBody}>
-          <View style={s.slotHead}><SlotThumb photoUri={item.photoUri} kind={item.kind} /><Pill label={item.plantName} icon="leaf-outline" /><View style={{ flex: 1 }} />{item.slotId && item.date === today ? <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: !!item.done }} accessibilityLabel={item.task} hitSlop={10} onPress={() => void toggleSlot(item.planId, item.slotId!)}><Icon name={item.done ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={item.done ? theme.primary : theme.sage} /></Pressable> : item.done ? <Icon name="checkmark-circle" size={16} color={theme.primary} /> : item.remind ? <Icon name="notifications" size={15} color={theme.sage} /> : null}</View>
+          <View style={s.slotHead}><SlotThumb photoUri={item.photoUri} kind={item.kind} /><Pill label={item.plantName} icon="leaf-outline" />{item.key ? <Icon name="star" size={14} color={FLAME} /> : null}<View style={{ flex: 1 }} />{item.slotId && item.date === today ? <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: !!item.done }} accessibilityLabel={item.task} hitSlop={10} onPress={() => void toggleSlot(item.planId, item.slotId!)}><Icon name={item.done ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={item.done ? theme.primary : theme.sage} /></Pressable> : item.done ? <Icon name="checkmark-circle" size={16} color={theme.primary} /> : item.remind ? <Icon name="notifications" size={15} color={theme.sage} /> : null}</View>
           <Text style={[s.task, item.done && { color: theme.muted, textDecorationLine: 'line-through' }]}>{item.task}</Text>
           {item.note ? <Text style={s.note}>{item.note}</Text> : null}
         </View>
