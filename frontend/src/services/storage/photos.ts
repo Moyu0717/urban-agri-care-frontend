@@ -1,5 +1,9 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+
+/** Longest side kept for saved photos. Full camera photos (4000px and up) can draw as a black box on Android. */
+const MAX_SIDE = 2048;
 
 export async function choosePhoto(source: 'camera' | 'library'): Promise<string | null> {
   if (source === 'camera') {
@@ -24,6 +28,19 @@ export async function choosePhoto(source: 'camera' | 'library'): Promise<string 
   const dir = new Directory(Paths.document, 'plant-photos');
   dir.create({ idempotent: true });
   const file = new File(dir, `${Date.now()}-${Math.random().toString(36).slice(2)}.${extension}`);
+  const big = Math.max(asset.width ?? 0, asset.height ?? 0) > MAX_SIDE;
+  if (big) {
+    try {
+      // Shrink to MAX_SIDE on the longest side and keep it as a JPEG; the original stays in the phone's gallery.
+      const context = ImageManipulator.manipulate(asset.uri);
+      context.resize((asset.width ?? 0) >= (asset.height ?? 0) ? { width: MAX_SIDE } : { height: MAX_SIDE });
+      const image = await context.renderAsync();
+      const jpeg = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.85 });
+      const small = new File(dir, file.name.replace(/\.\w+$/, '.jpg'));
+      new File(jpeg.uri).move(small);
+      return small.uri;
+    } catch { /* fall back to a plain copy */ }
+  }
   new File(asset.uri).copy(file);
   return file.uri;
 }
