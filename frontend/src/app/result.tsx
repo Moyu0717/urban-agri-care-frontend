@@ -260,7 +260,7 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
   if (!diagnosis) return <Page title="Model Result" back><Banner tone="error" text="Diagnosis not found. Return to Home." /><Button label="Home" icon="home" onPress={goHome} /></Page>;
   const facts: { icon: IconName; label: string; value: string }[] = [
     { icon: cropIcon(diagnosis.crop), label: 'Crop', value: diagnosis.crop },
-    ...(diagnosis.correction ? [{ icon: 'hardware-chip-outline' as IconName, label: 'Model said', value: displayCondition(stored?.condition ?? '') }] : diagnosis.confidence !== undefined ? [{ icon: 'analytics-outline' as IconName, label: diagnosis.isMock ? 'Confidence (mock)' : 'Confidence', value: `${Math.round(diagnosis.confidence * 100)}%` }] : []),
+    ...(diagnosis.correction ? [{ icon: 'hardware-chip-outline' as IconName, label: 'Model said', value: stored && stored.crop !== diagnosis.crop ? `${stored.crop} · ${displayCondition(stored.condition)}` : displayCondition(stored?.condition ?? '') }] : diagnosis.confidence !== undefined ? [{ icon: 'analytics-outline' as IconName, label: diagnosis.isMock ? 'Confidence (mock)' : 'Confidence', value: `${Math.round(diagnosis.confidence * 100)}%` }] : []),
   ];
   const tone = statusColors(diagnosis.status);
   const plans = data.plans.filter((item) => item.diagnosisId === id);
@@ -314,8 +314,10 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
       {mode && guidance && !pending[mode] && !errors[mode] ? <><GuidanceMarkdown markdown={guidance.markdown} /><View style={{ height: 12 }} /><PlantPicker plants={data.plants} name={plantName} selectedId={plantSel} error={plantErr} onChange={pickPlant} /><Button label="Start Care Plan" icon="clipboard-outline" color={tone.main} onPress={() => void startPlan()} /></> : null}
     </Sheet>
     <Sheet visible={fixing} onClose={() => setFixing(false)} title="What is it?">
-      <View style={[ui.rowWrap, { marginTop: 4, marginBottom: 12 }]}>{Object.keys(cropLabels).map((crop) => <Choice key={crop} label={crop} icon="leaf-outline" active={fixCrop === crop} onPress={() => { setFixCrop(crop); setPick(null); }} />)}</View>
-      <View style={[ui.rowWrap, { marginTop: 4 }]}>{labelsFor(fixCrop || diagnosis.crop).map((option) => <Choice key={option.label} label={displayCondition(option.condition)} active={pick?.label === option.label} onPress={() => setPick(option)} />)}</View>
+      <Text style={[ui.label, s.fixHeading]}>Plant</Text>
+      <View style={ui.rowWrap}>{Object.keys(cropLabels).map((crop) => <Choice key={crop} label={crop} icon={cropIcon(crop)} active={fixCrop === crop} onPress={() => { setFixCrop(crop); setPick(null); }} />)}</View>
+      <Text style={[ui.label, s.fixHeading]}>Condition</Text>
+      <View style={ui.rowWrap}>{labelsFor(fixCrop || diagnosis.crop).map((option) => <Choice key={option.label} label={displayCondition(option.condition)} active={pick?.label === option.label} onPress={() => setPick(option)} />)}</View>
       <View style={s.shareRow}><View style={{ flex: 1 }}><Text style={s.shareText}>Share photo to improve the model</Text><Pressable accessibilityRole="link" onPress={openTerms} hitSlop={6}><Text style={s.termsLink}>Terms</Text></Pressable></View><Switch value={shareOn} onValueChange={toggleShare} trackColor={{ true: theme.primary, false: theme.border }} thumbColor={theme.surface} /></View>
       {fixError ? <Banner tone="error" text={fixError} /> : null}
       <Button label="Save" icon="checkmark" disabled={!pick} onPress={() => void saveFix()} />
@@ -360,6 +362,7 @@ const s = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   fixBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingTop: 6 },
   fixText: { color: theme.muted, fontFamily: font.medium, fontSize: type.small },
+  fixHeading: { marginTop: 4, marginBottom: 8 },
   shareRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingVertical: 10, marginBottom: 6, borderTopWidth: 1, borderColor: theme.border },
   termsLink: { color: theme.primary, fontFamily: font.semibold, fontSize: type.small, marginTop: 2, textDecorationLine: 'underline' },
   shareText: { color: theme.text, fontFamily: font.regular, fontSize: type.body },
