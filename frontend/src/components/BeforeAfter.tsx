@@ -23,7 +23,7 @@ function OpacitySlider({ value, onChange }: { value: number; onChange: (v: numbe
   </View>;
 }
 
-/** `exporting`: the picture that gets shared, so no buttons, and side by side when there are two photos. */
+/** `exporting`: the picture that gets shared. It looks the way the card is shown now, without the buttons. */
 export default function BeforeAfter({ before, now, height = 240, exporting = false }: { before?: Shot; now?: Shot; height?: number; exporting?: boolean }) {
   const [mode, setMode] = useState<'overlay' | 'side'>('overlay');
   const [showBefore, setShowBefore] = useState(false);
@@ -48,7 +48,7 @@ export default function BeforeAfter({ before, now, height = 240, exporting = fal
 
   const date = (shot?: Shot) => shot ? formatDate(shot.createdAt) : '';
   const main = now ?? before;
-  const view = exporting ? (canCompare ? 'side' : 'overlay') : mode;
+  const view = mode;
 
   return <View style={{ marginTop: 16 }}>
     {exporting ? null : <View style={s.toolbar}>
@@ -68,7 +68,7 @@ export default function BeforeAfter({ before, now, height = 240, exporting = fal
         {canCompare ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: anim }]}><PersistedPhoto uri={before!.uri} height={height} cover /></Animated.View> : null}
         {/* "Add a photo" is a hint for the user, not for whoever receives the shared picture. */}
         {exporting && !main ? null : <View style={s.badges}>
-          <View style={s.badge}><Text style={s.badgeText}>{showBefore && !exporting ? `Before · ${date(before)}` : main ? `Now · ${date(main)}` : 'Add a photo'}</Text></View>
+          <View style={s.badge}><Text style={s.badgeText}>{showBefore ? `Before · ${date(before)}` : main ? `Now · ${date(main)}` : 'Add a photo'}</Text></View>
         </View>}
       </View>
       {showBefore && !exporting ? <OpacitySlider value={opacity} onChange={changeOpacity} /> : null}
