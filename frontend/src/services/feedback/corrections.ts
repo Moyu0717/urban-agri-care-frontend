@@ -1,10 +1,12 @@
 import { hasConsent } from '../../data/terms';
+import { parseLabel } from '../../data/labels';
 import type { Correction, Diagnosis, LocalData } from '../../types/models';
 
 /** The result to show: the user's correction wins over the model's answer. */
 export function effective(diagnosis: Diagnosis): Diagnosis {
   const c = diagnosis.correction;
-  return c ? { ...diagnosis, label: c.label, condition: c.condition, status: c.status } : diagnosis;
+  // A correction can also change the crop (the model may have picked the wrong plant).
+  return c ? { ...diagnosis, label: c.label, crop: parseLabel(c.label).crop, condition: c.condition, status: c.status } : diagnosis;
 }
 
 /** Saves a correction and drops guidance cached for the old answer, so care steps reload for the new one. */

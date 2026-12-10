@@ -186,7 +186,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import GuidanceMarkdown from '../components/GuidanceMarkdown';
 import PlantGrowthLoader from '../components/PlantGrowthLoader';
 import { Banner, Button, Card, Choice, Icon, Info, LeafArt, Page, Pill, RoundButton, ui, goHome, type IconName } from '../components/Ui';
-import { displayCondition, labelsFor, type LabelOption } from '../data/labels';
+import { cropLabels, displayCondition, labelsFor, type LabelOption } from '../data/labels';
 import { hasConsent } from '../data/terms';
 import { applyCorrection, effective } from '../services/feedback/corrections';
 import { PopIn, Sheet, useToast } from '../components/Motion';
@@ -211,6 +211,7 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
   const diagnosis = stored ? effective(stored) : undefined;
   const [fixing, setFixing] = useState(false);
   const [pick, setPick] = useState<LabelOption | null>(null);
+  const [fixCrop, setFixCrop] = useState('');
   const [share, setShare] = useState(false);
   // Turning sharing on first needs the Terms; the switch turns on by itself once the user agrees.
   const [wantShare, setWantShare] = useState(false);
@@ -283,7 +284,7 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
       setSaveOpen(false); toast(`Saved to ${chosen.plant.name}`, 'leaf');
     } catch { setPlantErr('Could not save. Try again.'); }
   };
-  const openFix = () => { setFixing(true); setPick(null); setFixError(''); setShare(diagnosis.correction?.share ?? false); setWantShare(false); };
+  const openFix = () => { setFixing(true); setPick(null); setFixCrop(diagnosis.crop); setFixError(''); setShare(diagnosis.correction?.share ?? false); setWantShare(false); };
   const saveFix = async () => {
     if (!pick) return;
     const condition = displayCondition(pick.condition);
@@ -313,7 +314,8 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
       {mode && guidance && !pending[mode] && !errors[mode] ? <><GuidanceMarkdown markdown={guidance.markdown} /><View style={{ height: 12 }} /><PlantPicker plants={data.plants} name={plantName} selectedId={plantSel} error={plantErr} onChange={pickPlant} /><Button label="Start Care Plan" icon="clipboard-outline" color={tone.main} onPress={() => void startPlan()} /></> : null}
     </Sheet>
     <Sheet visible={fixing} onClose={() => setFixing(false)} title="What is it?">
-      <View style={[ui.rowWrap, { marginTop: 4 }]}>{labelsFor(diagnosis.crop).map((option) => <Choice key={option.label} label={displayCondition(option.condition)} active={pick?.label === option.label} onPress={() => setPick(option)} />)}</View>
+      <View style={[ui.rowWrap, { marginTop: 4, marginBottom: 12 }]}>{Object.keys(cropLabels).map((crop) => <Choice key={crop} label={crop} icon="leaf-outline" active={fixCrop === crop} onPress={() => { setFixCrop(crop); setPick(null); }} />)}</View>
+      <View style={[ui.rowWrap, { marginTop: 4 }]}>{labelsFor(fixCrop || diagnosis.crop).map((option) => <Choice key={option.label} label={displayCondition(option.condition)} active={pick?.label === option.label} onPress={() => setPick(option)} />)}</View>
       <View style={s.shareRow}><View style={{ flex: 1 }}><Text style={s.shareText}>Share photo to improve the model</Text><Pressable accessibilityRole="link" onPress={openTerms} hitSlop={6}><Text style={s.termsLink}>Terms</Text></Pressable></View><Switch value={shareOn} onValueChange={toggleShare} trackColor={{ true: theme.primary, false: theme.border }} thumbColor={theme.surface} /></View>
       {fixError ? <Banner tone="error" text={fixError} /> : null}
       <Button label="Save" icon="checkmark" disabled={!pick} onPress={() => void saveFix()} />
