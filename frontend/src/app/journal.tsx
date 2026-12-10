@@ -66,7 +66,7 @@
 //       <View style={s.metaRow}><View style={s.metaItem}><Icon name="pulse-outline" size={15} color={theme.muted} /><Text style={s.meta}>{plural(diagnoses.length, 'diagnosis', 'diagnoses')}</Text></View><View style={s.metaItem}><Icon name="book-outline" size={15} color={theme.muted} /><Text style={s.meta}>{plural(entries.length, 'journal entry', 'journal entries')}</Text></View></View>
 //       <View style={{ height: 14 }} />
 //       <View style={s.chips}>
-//         <Chip icon="images-outline" label="Gallery" onPress={() => void addPhoto('library')} />
+//         <Chip icon="images-outline" label="Album" onPress={() => void addPhoto('library')} />
 //         <Chip icon="camera-outline" label="Camera" onPress={() => void addPhoto('camera')} />
 //         <Chip icon="git-compare-outline" label="Compare" onPress={() => router.push({ pathname: '/compare', params: { plantId } })} />
 //         <Chip icon="share-social-outline" label="Share" onPress={() => router.push({ pathname: '/share', params: { plantId } })} />
@@ -187,7 +187,7 @@ export default function Journal() {
       <View style={s.metaRow}><View style={s.metaItem}><Icon name="pulse-outline" size={15} color={theme.muted} /><Text style={s.meta}>{plural(diagnoses.length, 'diagnosis', 'diagnoses')}</Text></View><View style={s.metaItem}><Icon name="book-outline" size={15} color={theme.muted} /><Text style={s.meta}>{plural(entries.length, 'journal entry', 'journal entries')}</Text></View></View>
       <View style={{ height: 14 }} />
       <View style={s.chips}>
-        <Chip icon="images-outline" label="Gallery" onPress={() => void addPhoto('library')} />
+        <Chip icon="images-outline" label="Album" onPress={() => void addPhoto('library')} />
         <Chip icon="camera-outline" label="Camera" onPress={() => void addPhoto('camera')} />
         <Chip icon="git-compare-outline" label="Compare" onPress={() => router.push({ pathname: '/compare', params: { plantId } })} />
         <Chip icon="share-social-outline" label="Share" onPress={() => router.push({ pathname: '/share', params: { plantId } })} />
@@ -199,10 +199,14 @@ export default function Journal() {
     {timeline.length ? timeline.map((entry, index) => <View key={entry.id} style={s.tlRow}>
       <View style={s.tlRail}><View style={s.tlDot}><Icon name={kindIcon(entry.kind)} size={14} color="#fff" /></View>{index < timeline.length - 1 ? <View style={s.tlLine} /> : null}</View>
       <Pressable accessibilityRole="button" accessibilityLabel={`${formatWhen(entry.createdAt)}, ${summary(entry.text)}`} onPress={() => setOpenEntry(entry)} style={({ pressed }) => [s.tlCard, pressed && { opacity: 0.75 }]}>
-        <View style={s.tlHead}><Text style={s.tlDate}>{formatWhen(entry.createdAt)}</Text><Icon name="chevron-forward" size={15} color={theme.muted} /></View>
-        <Text style={s.text} numberOfLines={2}>{summary(entry.text)}</Text>
-        {entry.photos?.length ? <View style={s.pairRow}>{entry.photos.slice(0, 2).map((uri, i) => <View key={`${uri}-${i}`} style={{ flex: 1 }}><PersistedPhoto uri={uri} height={96} cover /><Text style={s.pairLabel}>{i ? 'After' : 'Before'}</Text></View>)}</View>
-          : entry.photoUri ? <View style={{ marginTop: 10 }}><PersistedPhoto uri={entry.photoUri} height={140} cover /></View> : null}
+        <View style={s.tlBody}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={s.tlDate}>{formatWhen(entry.createdAt)}</Text>
+            <Text style={s.text} numberOfLines={2}>{summary(entry.text)}</Text>
+          </View>
+          {(entry.photos?.length ? entry.photos.slice(0, 2) : entry.photoUri ? [entry.photoUri] : []).map((uri, i) => <View key={`${uri}-${i}`} style={s.tlThumb}><PersistedPhoto uri={uri} height={52} cover /></View>)}
+          <Icon name="chevron-forward" size={15} color={theme.muted} />
+        </View>
       </Pressable>
     </View>) : <Info>No entries yet.</Info>}
     <Sheet visible={!!openEntry} onClose={() => setOpenEntry(null)} title={openEntry ? formatWhen(openEntry.createdAt) : ''}>
@@ -236,6 +240,8 @@ const s = StyleSheet.create({
   tlLine: { flex: 1, width: 2, backgroundColor: theme.border, marginTop: 4 },
   tlCard: { flex: 1, minWidth: 0, backgroundColor: theme.surface, borderRadius: 18, padding: 14, marginBottom: 12, ...shadow },
   tlDate: { color: theme.muted, fontFamily: font.regular, fontSize: type.small, marginBottom: 4 },
+  tlBody: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  tlThumb: { width: 52, borderRadius: 10, overflow: 'hidden' },
   tlHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   pairRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
   pairLabel: { color: theme.muted, fontFamily: font.medium, fontSize: type.caption, textAlign: 'center', marginTop: 4 },

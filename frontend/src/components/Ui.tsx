@@ -82,9 +82,9 @@ export function RoundButton({ icon, label, onPress, filled = false, showLabel = 
 }
 
 export function Button({ label, onPress, outline = false, disabled = false, icon, small = false, color }: { label: string; onPress: () => void; outline?: boolean; disabled?: boolean; icon?: IconName; small?: boolean; color?: string }) {
-  return <PressScale accessibilityRole="button" disabled={disabled} onPress={onPress} style={[s.button, color ? { backgroundColor: color } : null, small && s.buttonSmall, outline && s.outline]}>
-    {icon ? <Icon name={icon} size={small ? 15 : 17} color={outline ? theme.primary : '#fff'} /> : null}
-    <Text style={[s.buttonText, small && { fontFamily: font.regular, fontSize: type.small }, outline && s.outlineText]}>{label}</Text>
+  return <PressScale accessibilityRole="button" disabled={disabled} onPress={onPress} style={[s.button, color ? { backgroundColor: color } : null, small && s.buttonSmall, outline && s.outline, outline && color ? { borderColor: color } : null]}>
+    {icon ? <Icon name={icon} size={small ? 15 : 17} color={outline ? color ?? theme.primary : '#fff'} /> : null}
+    <Text style={[s.buttonText, small && { fontFamily: font.regular, fontSize: type.small }, outline && s.outlineText, outline && color ? { color } : null]}>{label}</Text>
   </PressScale>;
 }
 

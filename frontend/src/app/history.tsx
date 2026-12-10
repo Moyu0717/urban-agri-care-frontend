@@ -10,6 +10,7 @@
 // import { cropIcon } from '../utils/crops';
 // import { effective } from '../services/feedback/corrections';
 // import { Dialog, useToast } from '../components/Motion';
+import { removeScan } from '../services/storage/planUpdates';
 
 // type Filter = 'All' | Diagnosis['status'];
 // const filters: Filter[] = ['All', 'Unhealthy', 'Healthy', 'Uncertain'];
@@ -21,7 +22,7 @@
 //   const remove = async () => {
 //     if (!deleting) return;
 //     const target = deleting; setDeleting(null);
-//     try { await update((old) => ({ ...old, diagnoses: old.diagnoses.filter((item) => item.id !== target.id), guidance: old.guidance.filter((item) => item.diagnosisId !== target.id) })); toast('Deleted', 'trash'); }
+//     try { await update((old) => removeScan(old, target.id)); toast('Deleted', 'trash'); }
 //     catch { toast('Could not delete', 'alert-circle'); }
 //   };
 //   const [filter, setFilter] = useState<Filter>('All');
@@ -117,7 +118,7 @@ export default function History() {
   const remove = async () => {
     if (!deleting) return;
     const target = deleting; setDeleting(null);
-    try { await update((old) => ({ ...old, diagnoses: old.diagnoses.filter((item) => item.id !== target.id), guidance: old.guidance.filter((item) => item.diagnosisId !== target.id) })); toast('Deleted', 'trash'); }
+    try { await update((old) => removeScan(old, target.id)); toast('Deleted', 'trash'); }
     catch { toast('Could not delete', 'alert-circle'); }
   };
   const [filter, setFilter] = useState<Filter>('All');

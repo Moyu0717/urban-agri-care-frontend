@@ -4,15 +4,25 @@ import { router } from 'expo-router';
 import PersistedPhoto from '../components/PersistedPhoto';
 import { Button, Choice, Icon, Page, Pill, ui } from '../components/Ui';
 import { useLocalStore } from '../services/storage/LocalStore';
+import { removeJournalEntry, removeScan } from '../services/storage/planUpdates';
+import { Dialog, useToast } from '../components/Motion';
 import { font, theme, type, lineHeight } from '../theme';
 import { formatDateTime, formatDate, LOCALE } from '../utils/dates';
 
 type GalleryPhoto = { id: string; plantId?: string; photoUri: string; createdAt: string; scan: boolean };
 
 export default function Gallery() {
-  const { data } = useLocalStore();
+  const { data, update } = useLocalStore();
+  const toast = useToast();
   const [plantId, setPlantId] = useState('all');
   const [open, setOpen] = useState<GalleryPhoto | null>(null);
+  const [deleting, setDeleting] = useState<GalleryPhoto | null>(null);
+  const remove = async () => {
+    if (!deleting) return;
+    const target = deleting; setDeleting(null);
+    try { await update((old) => target.scan ? removeScan(old, target.id) : removeJournalEntry(old, target.id)); toast('Deleted', 'trash'); }
+    catch { toast('Could not delete', 'alert-circle'); }
+  };
   // Journal photos plus scan photos (a scan photo already copied into the journal is shown once).
   const all: GalleryPhoto[] = [
     ...data.journal.filter((entry) => entry.photoUri).map((entry) => ({ id: entry.id, plantId: entry.plantId, photoUri: entry.photoUri!, createdAt: entry.createdAt, scan: false })),
@@ -50,13 +60,18 @@ export default function Gallery() {
             <View style={{ flex: 1 }}><Text style={ui.serifMedium}>{plantName(open.plantId)}</Text><Text style={s.viewerDate}>{formatDateTime(open.createdAt)}</Text></View>
             <Pill label={open.scan ? 'Scan photo' : 'Journal photo'} tone="neutral" icon={open.scan ? 'scan-outline' : 'camera-outline'} />
           </View>
-          {open.plantId && data.plants.some((plant) => plant.id === open.plantId)
-            ? <Button label="Open Plant Journal" icon="leaf-outline" onPress={() => { const id = open.plantId; setOpen(null); router.push({ pathname: '/journal', params: { plantId: id } }); }} />
-            : open.scan ? <Button label="Open Result" icon="document-text-outline" onPress={() => { const id = open.id; setOpen(null); router.push({ pathname: '/result', params: { id, view: '1' } }); }} /> : null}
+          <View style={s.actions}>
+            {open.scan ? <View style={{ flex: 1 }}><Button label="Open Result" icon="document-text-outline" onPress={() => { const id = open.id; setOpen(null); router.push({ pathname: '/result', params: { id, view: '1' } }); }} /></View> : null}
+            <View style={{ flex: 1 }}><Button label="Delete" icon="trash-outline" outline color={theme.danger} onPress={() => { setDeleting(open); setOpen(null); }} /></View>
+          </View>
           <Button label="Close" outline onPress={() => setOpen(null)} />
         </Pressable> : null}
       </Pressable>
     </Modal>
+    <Dialog visible={!!deleting} onClose={() => setDeleting(null)} icon="trash-outline" color={theme.danger} title={deleting?.scan ? 'Delete this scan?' : 'Delete this photo?'} message={deleting?.scan ? 'It is also removed from History.' : undefined} actions={[
+      { label: 'Delete', kind: 'danger', onPress: () => void remove() },
+      { label: 'Cancel', kind: 'plain', onPress: () => setDeleting(null) },
+    ]} />
   </Page>;
 }
 const s = StyleSheet.create({
@@ -71,5 +86,6 @@ const s = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(31,42,32,0.6)', justifyContent: 'center', padding: 20 },
   viewer: { backgroundColor: theme.surface, borderRadius: 26, padding: 14, width: '100%', maxWidth: 520, alignSelf: 'center' },
   viewerInfo: { flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 12 },
+  actions: { flexDirection: 'row', gap: 10 },
   viewerDate: { color: theme.muted, fontFamily: font.regular, fontSize: type.small, marginTop: 2 },
 });

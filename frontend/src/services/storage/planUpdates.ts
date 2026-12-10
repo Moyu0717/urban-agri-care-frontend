@@ -16,3 +16,14 @@ export function togglePlanTask(data: LocalData, planId: string, taskId: string, 
       : data.journal.filter((entry) => entry.taskId !== taskId),
   };
 }
+
+/** Delete one scan everywhere: History, Gallery and the plant timeline all read the same record. Care plans stay. */
+export const removeScan = (old: LocalData, id: string): LocalData => ({
+  ...old,
+  diagnoses: old.diagnoses.filter((item) => item.id !== id),
+  guidance: old.guidance.filter((item) => item.diagnosisId !== id),
+  journal: old.journal.filter((item) => item.diagnosisId !== id),
+});
+
+/** Delete one journal photo (Gallery and the plant timeline read the same entry). */
+export const removeJournalEntry = (old: LocalData, id: string): LocalData => ({ ...old, journal: old.journal.filter((item) => item.id !== id) });
