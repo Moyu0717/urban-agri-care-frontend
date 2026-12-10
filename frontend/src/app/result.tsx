@@ -299,13 +299,13 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
     <View style={s.heroPill}><Pill label={diagnosis.status} tone={statusTone(diagnosis.status)} icon={diagnosis.status === 'Healthy' ? 'checkmark-circle-outline' : diagnosis.status === 'Unhealthy' ? 'alert-circle-outline' : 'help-circle-outline'} /></View>
   </View>}>
     <View style={s.sheet}>
-      <Text style={ui.serifTitle}>{displayCondition(diagnosis.condition)}</Text>
-      <View style={{ height: 14 }} />
-      <View style={s.facts}>{facts.map((fact) => <View key={fact.label} style={s.fact}><View style={[s.factIcon, { backgroundColor: tone.soft }]}><Icon name={fact.icon} size={17} color={tone.main} /></View><Text style={[s.factValue, fact.label === 'Status' && { color: tone.main }]} numberOfLines={1}>{fact.value}</Text><Text style={s.factLabel} numberOfLines={2}>{fact.label}</Text></View>)}</View>
-      <View style={s.fixRow}>
-        {diagnosis.correction ? <Pill label="Corrected by you" tone="neutral" icon="person-outline" /> : <View />}
+      <View style={s.titleRow}>
+        <Text style={[ui.serifTitle, { flex: 1 }]}>{displayCondition(diagnosis.condition)}</Text>
         <Pressable accessibilityRole="button" onPress={openFix} hitSlop={8} style={s.fixBtn}><Icon name='create-outline' size={15} color={theme.muted} /><Text style={s.fixText}>{diagnosis.correction ? 'Change' : 'Not right?'}</Text></Pressable>
       </View>
+      <View style={{ height: 14 }} />
+      <View style={s.facts}>{facts.map((fact) => <View key={fact.label} style={s.fact}><View style={[s.factIcon, { backgroundColor: tone.soft }]}><Icon name={fact.icon} size={17} color={tone.main} /></View><Text style={[s.factValue, fact.label === 'Status' && { color: tone.main }]} numberOfLines={1}>{fact.value}</Text><Text style={s.factLabel} numberOfLines={2}>{fact.label}</Text></View>)}</View>
+      {diagnosis.correction ? <View style={s.fixRow}><Pill label="Corrected by you" tone="neutral" icon="person-outline" /></View> : null}
     </View>
     <Sheet visible={guideOpen} onClose={() => setGuideOpen(false)} title={mode === 'advanced' ? 'Advanced care' : 'Quick care'}>
       {mode && pending[mode] ? <PlantGrowthLoader compact stepMs={380} label={mode === 'advanced' ? 'Preparing advanced guidance…' : 'Loading quick guidance…'} /> : null}
@@ -355,7 +355,8 @@ const s = StyleSheet.create({
   option: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, backgroundColor: theme.surface, borderColor: theme.surface, borderWidth: 1.5, borderRadius: theme.radius, marginBottom: 9, ...shadow },
   optionIcon: { width: 36, height: 36, borderRadius: 11, backgroundColor: theme.primarySoft, alignItems: 'center', justifyContent: 'center' },
   fixRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 18 },
-  fixBtn: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  fixBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingTop: 6 },
   fixText: { color: theme.muted, fontFamily: font.medium, fontSize: type.small },
   shareRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingVertical: 10, marginBottom: 6, borderTopWidth: 1, borderColor: theme.border },
   termsLink: { color: theme.primary, fontFamily: font.semibold, fontSize: type.small, marginTop: 2, textDecorationLine: 'underline' },
