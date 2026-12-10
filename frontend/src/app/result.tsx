@@ -212,6 +212,7 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
   const [fixing, setFixing] = useState(false);
   const [pick, setPick] = useState<LabelOption | null>(null);
   const [fixCrop, setFixCrop] = useState('');
+  const [condHeight, setCondHeight] = useState(0);
   const [share, setShare] = useState(false);
   // Turning sharing on first needs the Terms; the switch turns on by itself once the user agrees.
   const [wantShare, setWantShare] = useState(false);
@@ -317,7 +318,13 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
       <Text style={[ui.label, s.fixHeading]}>Plant</Text>
       <View style={ui.rowWrap}>{Object.keys(cropLabels).map((crop) => <Choice key={crop} label={crop} icon={cropIcon(crop)} active={fixCrop === crop} onPress={() => { setFixCrop(crop); setPick(null); }} />)}</View>
       <Text style={[ui.label, s.fixHeading]}>Condition</Text>
-      <View style={ui.rowWrap}>{labelsFor(fixCrop || diagnosis.crop).map((option) => <Choice key={option.label} label={displayCondition(option.condition)} active={pick?.label === option.label} onPress={() => setPick(option)} />)}</View>
+      {/* Fixed height: as tall as the longest crop's list (measured off-screen), so the sheet does not jump when the crop changes. */}
+      <View>
+        <View style={[ui.rowWrap, { minHeight: condHeight }]}>{labelsFor(fixCrop || diagnosis.crop).map((option) => <Choice key={option.label} label={displayCondition(option.condition)} active={pick?.label === option.label} onPress={() => setPick(option)} />)}</View>
+        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={s.measure}>
+          {Object.keys(cropLabels).map((crop) => <View key={crop} style={[ui.rowWrap, s.measureRow]} onLayout={(e) => { const h = Math.ceil(e.nativeEvent.layout.height); setCondHeight((old) => Math.max(old, h)); }}>{labelsFor(crop).map((option) => <Choice key={option.label} label={displayCondition(option.condition)} active={false} onPress={() => {}} />)}</View>)}
+        </View>
+      </View>
       <View style={s.shareRow}><View style={{ flex: 1 }}><Text style={s.shareText}>Share photo to improve the model</Text><Pressable accessibilityRole="link" onPress={openTerms} hitSlop={6}><Text style={s.termsLink}>Terms</Text></Pressable></View><Switch value={shareOn} onValueChange={toggleShare} trackColor={{ true: theme.primary, false: theme.border }} thumbColor={theme.surface} /></View>
       {fixError ? <Banner tone="error" text={fixError} /> : null}
       <Button label="Save" icon="checkmark" disabled={!pick} onPress={() => void saveFix()} />
@@ -363,6 +370,8 @@ const s = StyleSheet.create({
   fixBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingTop: 6 },
   fixText: { color: theme.muted, fontFamily: font.medium, fontSize: type.small },
   fixHeading: { marginTop: 4, marginBottom: 8 },
+  measure: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },
+  measureRow: { position: 'absolute', left: 0, right: 0, top: 0 },
   shareRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingVertical: 10, marginBottom: 6, borderTopWidth: 1, borderColor: theme.border },
   termsLink: { color: theme.primary, fontFamily: font.semibold, fontSize: type.small, marginTop: 2, textDecorationLine: 'underline' },
   shareText: { color: theme.text, fontFamily: font.regular, fontSize: type.body },
