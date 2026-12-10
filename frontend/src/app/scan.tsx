@@ -12,11 +12,11 @@ import { choosePhoto } from '../services/storage/photos';
 import { useLocalStore } from '../services/storage/LocalStore';
 import type { Diagnosis } from '../types/models';
 
-/** Three picture tips for a photo the model can read. */
-const tips: { icon: IconName; label: string }[] = [
-  { icon: 'sunny-outline', label: 'Good light' },
-  { icon: 'leaf-outline', label: 'One leaf' },
-  { icon: 'expand-outline', label: 'Fill the frame' },
+/** Three steps to a photo the model can read, in the order you do them. */
+const tips: { icon: IconName; label: string; hint: string }[] = [
+  { icon: 'leaf-outline', label: 'Pick one sick leaf', hint: 'The one with the clearest spots' },
+  { icon: 'sunny-outline', label: 'Find good light', hint: 'Daylight, no shadow on the leaf' },
+  { icon: 'expand-outline', label: 'Fill the frame', hint: 'Get close and hold still' },
 ];
 
 export default function Scan() {
@@ -65,7 +65,11 @@ function LiveScan() {
     {photo ? <PersistedPhoto uri={photo} height={220} cover /> : null}
     {running ? <PlantGrowthLoader active stepMs={420} /> : null}
     {error ? <Banner tone="error" text={error} /> : null}
-    {!photo && !running ? <View style={s.tips}>{tips.map((tip) => <View key={tip.label} style={s.tip}><View style={s.tipIcon}><Icon name={tip.icon} size={26} /></View><Text style={s.tipText}>{tip.label}</Text></View>)}</View> : null}
+    {!photo && !running ? <View style={s.tips}>{tips.map((tip, i) => <View key={tip.label} style={s.tip}>
+      <View style={s.tipNum}><Text style={s.tipNumText}>{i + 1}</Text></View>
+      <View style={s.tipIcon}><Icon name={tip.icon} size={22} /></View>
+      <View style={{ flex: 1 }}><Text style={s.tipText}>{tip.label}</Text><Text style={s.tipHint}>{tip.hint}</Text></View>
+    </View>)}</View> : null}
     {running ? <Button label="Cancel" icon="close" onPress={cancel} outline /> : <View style={{ gap: 10 }}>
       {photo && error ? <Button label="Retry" icon="refresh" onPress={() => void analyse(photo)} /> : null}
       <Button label="Take Photo" icon="camera-outline" onPress={() => void pick('camera')} outline={!!(photo && error)} />
@@ -99,8 +103,11 @@ function DemoScan() {
 }
 
 const s = StyleSheet.create({
-  tips: { flexDirection: 'row', gap: 10, marginBottom: 16 },
-  tip: { flex: 1, alignItems: 'center', gap: 8, paddingVertical: 14, borderRadius: 16, backgroundColor: theme.surface, ...shadow },
-  tipIcon: { width: 52, height: 52, borderRadius: 16, backgroundColor: theme.primarySoft, alignItems: 'center', justifyContent: 'center' },
-  tipText: { fontFamily: font.semibold, fontSize: type.small, color: theme.text, textAlign: 'center' },
+  tips: { gap: 8, marginBottom: 16 },
+  tip: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 16, backgroundColor: theme.surface, ...shadow },
+  tipNum: { width: 24, height: 24, borderRadius: 12, backgroundColor: theme.primary, alignItems: 'center', justifyContent: 'center' },
+  tipNumText: { fontFamily: font.bold, fontSize: type.small, color: '#fff' },
+  tipIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: theme.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  tipText: { fontFamily: font.semibold, fontSize: type.body, color: theme.text },
+  tipHint: { fontFamily: font.regular, fontSize: type.small, color: theme.muted, marginTop: 2 },
 });

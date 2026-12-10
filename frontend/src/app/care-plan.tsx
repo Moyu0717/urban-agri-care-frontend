@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Banner, Button, Card, Icon, LeafArt, Page, Progress, RoundButton, ui, Notice } from '../components/Ui';
+import { Banner, Button, Card, Icon, LeafArt, Page, Progress, RoundButton, ui, Notice, goHome } from '../components/Ui';
 import GuidanceMarkdown from '../components/GuidanceMarkdown';
 import { syncSlotReminders } from '../services/reminders/local';
 import { useLocalStore } from '../services/storage/LocalStore';
@@ -70,7 +70,7 @@ export default function CarePlanScreen() {
   };
   return <Page title="Care Plan" back right={plan ? <RoundButton showLabel icon="book-outline" label="Journal" onPress={() => router.push({ pathname: '/journal', params: { plantId: plan.plantId } })} /> : undefined}>
     {storeError ? <Banner tone="error" text={storeError} /> : null}<Notice message={message} onClear={() => setMessage('')} />
-    {!plan ? <>
+    {!plan && id ? <><Banner tone="error" text="This care plan was deleted." /><Button label="Home" icon="home-outline" onPress={goHome} /></> : !plan ? <>
       <PlantPicker plants={data.plants} name={name} selectedId={plantId} error={fieldError} onChange={(value, id) => { setName(value); setPlantId(id); setFieldError(''); }} />
       {guidance ? <Card><GuidanceMarkdown markdown={guidance.markdown} /></Card> : <Banner tone="error" text="No selected guidance. Return to Result." />}
       <Button label="Create Plan" icon="add-circle-outline" onPress={() => void savePlan()} />

@@ -225,7 +225,7 @@ const s = StyleSheet.create({
   checkIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: theme.surface, alignItems: 'center', justifyContent: 'center' },
   checkText: { flex: 1, color: '#fff', fontFamily: font.bold, fontSize: type.title },
   features: { flexDirection: 'row', gap: 8, marginBottom: 8 },
-  feature: { flex: 1, minHeight: 78, alignItems: 'center', gap: 4, backgroundColor: theme.surface, borderRadius: 16, paddingVertical: 8, paddingHorizontal: 4, ...shadow },
+  feature: { height: 88, alignItems: 'center', gap: 4, backgroundColor: theme.surface, borderRadius: 16, paddingTop: 10, paddingBottom: 6, paddingHorizontal: 4, ...shadow },
   featureIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: theme.primarySoft, alignItems: 'center', justifyContent: 'center' },
   featureText: { fontFamily: font.medium, fontSize: type.small, color: theme.text, textAlign: 'center' },
   sub: { color: theme.muted, fontFamily: font.regular, fontSize: type.body, marginTop: 4 },

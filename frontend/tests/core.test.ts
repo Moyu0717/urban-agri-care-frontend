@@ -105,6 +105,16 @@ test('routine planner places watering before work and heavier steps on a day off
   assert.equal(formatTime(nightShift[0].time), '18:30'); // no time before work, so after getting home
 });
 
+test('planner skips heading bullets, keeps a short list and does not schedule earlier today', async () => {
+  const { generateSchedule, tasksFromMarkdown, defaultRoutine } = await import('../src/services/routine/schedule');
+  assert.deepEqual(tasksFromMarkdown('- **Soil Prep**\n- Climate Control:\n- Daily Checks\n- Water at the base in the morning\n- Remove infected leaves'), ['Water at the base in the morning', 'Remove infected leaves']);
+  const many = ['Water at the base', 'Avoid wetting the leaves when watering', 'Check new leaves', 'Inspect stems', 'Apply copper fungicide', 'Spray neem oil', 'Apply sulfur'];
+  const kinds = new Set(generateSchedule(many, defaultRoutine, new Date(2026, 10, 16)).map((slot) => slot.task));
+  assert.deepEqual([...kinds].sort(), ['Apply copper fungicide', 'Check new leaves', 'Spray neem oil', 'Water at the base']);
+  const noon = generateSchedule(['Water at the base'], defaultRoutine, new Date(2026, 10, 16, 12, 0));
+  assert.ok(noon.every((slot) => slot.date !== '2026-11-16'));
+});
+
 test('a user correction replaces the shown result and only shared corrections join the retrain queue', async () => {
   const { applyCorrection, effective, pendingFeedback } = await import('../src/services/feedback/corrections');
   const data = emptyData();

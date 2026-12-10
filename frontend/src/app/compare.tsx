@@ -8,6 +8,7 @@ import { useLocalStore } from '../services/storage/LocalStore';
 import type { JournalEntry } from '../types/models';
 import { font, shadow, theme, type, lineHeight } from '../theme';
 import { formatDateTime } from '../utils/dates';
+import { uid } from '../services/plants/resolve';
 
 const choices = ['Fewer visible symptoms', 'About the same', 'More visible symptoms'] as const;
 export default function Compare() {
@@ -36,7 +37,7 @@ export default function Compare() {
   const [message, setMessage] = useState('');
   const save = async () => {
     if (!plant || !choice || !ready) return;
-    const entry: JournalEntry = { id: `observe-${Date.now()}`, plantId, kind: 'observation', text: `${choice}${note.trim() ? ` — ${note.trim()}` : ''} (user observation, not a model conclusion)`, createdAt: new Date().toISOString() };
+    const entry: JournalEntry = { id: uid('observe'), plantId, kind: 'observation', text: `${choice}${note.trim() ? ` — ${note.trim()}` : ''} (user observation, not a model conclusion)`, photos: [pair[0]!.uri, pair[1]!.uri], createdAt: new Date().toISOString() };
     try { await update((old) => ({ ...old, journal: [...old.journal, entry] })); setNote(''); setChoice(null); setMessage('Observation saved to this plant.'); }
     catch { setMessage('Observation was not saved.'); }
   };

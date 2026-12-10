@@ -11,8 +11,8 @@ export type Routine = { wake: number; leave: number; back: number; sleep: number
 export type ScheduleSlot = { id: string; date: string; time: number; task: string; reason: string; kind: 'water' | 'treat' | 'prune' | 'inspect' | 'general'; done?: boolean; doneAt?: string; important?: boolean };
 export type CareSchedule = { createdAt: string; source: string; slots: ScheduleSlot[]; remind?: boolean; notificationIds?: string[] };
 export type CarePlan = { id: string; plantId: string; diagnosisId: string; guidanceId: string; source: string; markdown: string; tasks: CareTask[]; createdAt: string; checkInAt?: string; reminderId?: string; schedule?: CareSchedule };
-export type JournalEntry = { id: string; plantId: string; kind: 'note' | 'photo' | 'task' | 'observation'; text: string; createdAt: string; photoUri?: string; diagnosisId?: string; taskId?: string };
+export type JournalEntry = { id: string; plantId: string; kind: 'note' | 'photo' | 'task' | 'observation'; text: string; createdAt: string; photoUri?: string; diagnosisId?: string; taskId?: string; /** Compare: the before and after photos the observation was made from. */ photos?: string[] };
 /** The user agreed to the Terms (needed before any photo is shared for retraining). */
 export type Consent = { version: string; acceptedAt: string };
-export type LocalData = { schemaVersion: 1; plants: Plant[]; diagnoses: Diagnosis[]; guidance: Guidance[]; plans: CarePlan[]; journal: JournalEntry[]; routine?: Routine; consent?: Consent };
+export type LocalData = { schemaVersion: 1; plants: Plant[]; diagnoses: Diagnosis[]; guidance: Guidance[]; plans: CarePlan[]; journal: JournalEntry[]; routine?: Routine; /** The user's own times saved over a preset (Office, Early…), by preset label. */ presetOverrides?: Record<string, Routine>; consent?: Consent };
 export const emptyData = (): LocalData => ({ schemaVersion: 1, plants: [], diagnoses: [], guidance: [], plans: [], journal: [] });
