@@ -214,6 +214,7 @@ export default function Journal() {
         <Text style={s.detailText}>{openEntry.text}</Text>
         {openEntry.photos?.length ? <View style={s.pairRow}>{openEntry.photos.slice(0, 2).map((uri, i) => <View key={`${uri}-${i}`} style={{ flex: 1 }}><PersistedPhoto uri={uri} height={200} cover /><Text style={s.pairLabel}>{i ? 'After' : 'Before'}</Text></View>)}</View>
           : openEntry.photoUri ? <View style={{ marginTop: 12 }}><PersistedPhoto uri={openEntry.photoUri} height={280} /></View> : null}
+        {openEntry.kind === 'observation' && openEntry.photos?.length ? <Button label="Share" icon="share-social-outline" outline onPress={() => { const id = openEntry.id; setOpenEntry(null); router.push({ pathname: '/share', params: { plantId, observationId: id } }); }} /> : null}
         {openEntry.kind === 'diagnosis' ? <Button label="Open Result" icon="document-text-outline" outline onPress={() => { const id = openEntry.id; setOpenEntry(null); router.push({ pathname: '/result', params: { id, view: '1' } }); }} /> : null}
       </> : null}
     </Sheet>

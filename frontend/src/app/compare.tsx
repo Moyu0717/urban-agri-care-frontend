@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Sheet } from '../components/Motion';
+import { Sheet, useToast } from '../components/Motion';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Button, Card, Choice, Icon, Input, Page, Pill, SectionTitle, ui, Notice } from '../components/Ui';
 import PersistedPhoto from '../components/PersistedPhoto';
@@ -14,6 +14,7 @@ const choices = ['Fewer visible symptoms', 'About the same', 'More visible sympt
 export default function Compare() {
   const { plantId } = useLocalSearchParams<{ plantId: string }>();
   const { data, update } = useLocalStore();
+  const toast = useToast();
   const plant = data.plants.find((item) => item.id === plantId);
   // Every saved photo: journal photos and scan photos. This plant's first, then the rest.
   type Photo = { id: string; uri: string; createdAt: string; plantId?: string };
@@ -38,7 +39,7 @@ export default function Compare() {
   const save = async () => {
     if (!plant || !choice || !ready) return;
     const entry: JournalEntry = { id: uid('observe'), plantId, kind: 'observation', text: `${choice}${note.trim() ? ` — ${note.trim()}` : ''} (user observation, not a model conclusion)`, photos: [pair[0]!.uri, pair[1]!.uri], createdAt: new Date().toISOString() };
-    try { await update((old) => ({ ...old, journal: [...old.journal, entry] })); setNote(''); setChoice(null); setMessage('Observation saved to this plant.'); }
+    try { await update((old) => ({ ...old, journal: [...old.journal, entry] })); toast('Observation saved', 'checkmark-circle'); if (router.canGoBack()) router.back(); else router.replace({ pathname: '/journal', params: { plantId } }); }
     catch { setMessage('Observation was not saved.'); }
   };
   return <Page title="Compare Progress" back>

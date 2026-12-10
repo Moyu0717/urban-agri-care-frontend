@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Platform, Share, StyleSheet, Text, View } from 'react-native';
+import { Platform, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import BeforeAfter from '../components/BeforeAfter';
-import { Banner, Button, Icon, Page, ui, Notice, goHome } from '../components/Ui';
+import { Banner, Button, Choice, Icon, Page, ui, Notice, goHome } from '../components/Ui';
+import { formatDateTime } from '../utils/dates';
 import { useLocalStore } from '../services/storage/LocalStore';
 import { font, shadow, theme, type, lineHeight } from '../theme';
 import { effective } from '../services/feedback/corrections';
@@ -11,7 +12,7 @@ import { displayCondition } from '../data/labels';
 const DAY = 86400000;
 
 export default function ShareCard() {
-  const { plantId } = useLocalSearchParams<{ plantId: string }>();
+  const { plantId, observationId } = useLocalSearchParams<{ plantId: string; observationId?: string }>();
   const { data } = useLocalStore();
   const [message, setMessage] = useState('');
   const [now] = useState(() => Date.now());
@@ -25,12 +26,17 @@ export default function ShareCard() {
   // Care steps now live in each plan's schedule; older plans may still have plain tasks.
   const tasks = [...plans.flatMap((plan) => plan.tasks), ...plans.flatMap((plan) => plan.schedule?.slots ?? [])];
   const done = tasks.filter((task) => task.done).length;
-  const observation = data.journal.filter((item) => item.plantId === plantId && item.kind === 'observation').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+  // Compare observations, newest first. The card shows the chosen one (default: the newest) with its own two photos.
+  const observations = data.journal.filter((item) => item.plantId === plantId && item.kind === 'observation').sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const [pickedId, setPickedId] = useState(observationId);
+  const observation = observations.find((item) => item.id === pickedId) ?? observations[0];
   const start = diagnoses[0]?.createdAt ?? plant?.createdAt;
   const days = start ? Math.max(1, Math.floor((now - new Date(start).getTime()) / DAY) + 1) : 1;
   const condition = diagnoses[0] ? displayCondition(diagnoses[0].condition) : undefined;
-  const first = photos[0];
-  const latest = photos.length > 1 ? photos[photos.length - 1] : undefined;
+  const photoDate = (uri: string) => photos.find((p) => p.photoUri === uri)?.createdAt ?? observation?.createdAt ?? '';
+  const pair = observation?.photos?.length === 2 ? observation.photos.map((uri) => ({ photoUri: uri, createdAt: photoDate(uri) })) : null;
+  const first = pair ? pair[0] : photos[0];
+  const latest = pair ? pair[1] : photos.length > 1 ? photos[photos.length - 1] : undefined;
 
   if (!plant) return <Page title="Share Progress" back><Banner tone="error" text="Plant not found." /><Button label="Home" icon="home-outline" onPress={goHome} /></Page>;
 
@@ -52,6 +58,9 @@ export default function ShareCard() {
   };
 
   return <Page title="Share Progress" back>
+    {observations.length > 1 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.picks}>
+      {observations.map((item) => <Choice key={item.id} label={formatDateTime(item.createdAt)} icon="git-compare-outline" active={item.id === observation?.id} onPress={() => setPickedId(item.id)} />)}
+    </ScrollView> : null}
     <View style={s.card}>
       <View style={s.cardTop}>
         <Text style={ui.label}>Recovery card</Text>
@@ -72,6 +81,7 @@ export default function ShareCard() {
   </Page>;
 }
 const s = StyleSheet.create({
+  picks: { gap: 8, paddingBottom: 14 },
   card: { backgroundColor: theme.surface, borderRadius: 28, padding: 20, marginBottom: 16, ...shadow },
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   dayBadge: { backgroundColor: theme.primary, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 6, alignItems: 'center' },
