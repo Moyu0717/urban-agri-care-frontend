@@ -35,6 +35,9 @@ import type { ScheduleSlot } from '../../types/models';
 
 type NotificationsApi = typeof NotificationsModule;
 let loaded: NotificationsApi | null | undefined;
+/** Android: whether the care-check-in channel exists. Without it, reminders use the default channel. */
+let channelReady = false;
+const channel = () => (Platform.OS === 'android' && channelReady ? { channelId: 'care-check-in' } : {});
 
 /**
  * Loads expo-notifications on first use instead of at app start. If its native modules are missing
@@ -65,10 +68,18 @@ function requireNotifications(): NotificationsApi {
 async function ensurePermission(Notifications: NotificationsApi): Promise<void> {
   if (Platform.OS === 'web') return;
   if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('care-check-in', {
-      name: 'Plant care check-ins',
-      importance: Notifications.AndroidImportance.HIGH,
-    });
+    // Expo Go 58 on Android rejects every setNotificationChannelAsync call (a NullPointerException inside Expo Go).
+    // That used to stop reminders before the permission prompt; now they fall back to the default channel.
+    try {
+      await Notifications.setNotificationChannelAsync('care-check-in', {
+        name: 'Plant care check-ins',
+        importance: Notifications.AndroidImportance.HIGH,
+      });
+      channelReady = true;
+    } catch (error) {
+      console.warn('[reminders] could not create the care-check-in channel, using the default one:', error);
+      channelReady = false;
+    }
   }
   const existing = await Notifications.getPermissionsAsync();
   const isAllowed =
@@ -83,7 +94,7 @@ async function ensurePermission(Notifications: NotificationsApi): Promise<void> 
     requested.granted ||
     requested.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
   if (!grantedAfter) {
-    throw new Error('Notifications are disabled in iPhone Settings > Expo Go > Notifications.');
+    throw new Error(Platform.OS === 'android' ? 'Notifications are off. Turn them on in Android Settings > Apps > Expo Go > Notifications.' : 'Notifications are disabled in iPhone Settings > Expo Go > Notifications.');
   }
 }
 
@@ -100,7 +111,7 @@ export async function scheduleCheckIn(plantName: string, date: Date): Promise<st
     trigger: {
       type: Notifications.SchedulableTriggerInputTypes.DATE,
       date,
-      ...(Platform.OS === 'android' ? { channelId: 'care-check-in' } : {}),
+      ...channel(),
     },
   });
 }
@@ -144,7 +155,7 @@ export async function syncSlotReminders(
         trigger: {
           type: Notifications.SchedulableTriggerInputTypes.DATE,
           date,
-          ...(Platform.OS === 'android' ? { channelId: 'care-check-in' } : {}),
+          ...channel(),
         },
       }),
     ),

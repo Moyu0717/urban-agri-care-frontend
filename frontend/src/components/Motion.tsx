@@ -1,5 +1,5 @@
 import { createContext, useCallback, type ComponentProps, useContext, useEffect, useRef, useState, type PropsWithChildren, type ReactNode } from 'react';
-import { AccessibilityInfo, Animated, Easing, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, type PressableProps, type StyleProp, type ViewStyle, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, Animated, Dimensions, Easing, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, type PressableProps, type StyleProp, type ViewStyle, useWindowDimensions } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { font, shadow, theme, type, lineHeight } from '../theme';
 
@@ -71,7 +71,12 @@ function usePresence(visible: boolean, reduced: boolean) {
 export function useKeyboardHeight() {
   const [height, setHeight] = useState(0);
   useEffect(() => {
-    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', (e) => setHeight(e.endCoordinates.height));
+    // Android reports the keyboard height without the navigation bar under it, but an edge-to-edge modal reaches the
+    // screen bottom, so a sheet lifted by `height` stays partly behind the keys. Measure from the keyboard top instead.
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', (e) => {
+      const fromTop = e.endCoordinates.screenY > 0 ? Dimensions.get('screen').height - e.endCoordinates.screenY : 0;
+      setHeight(Math.max(e.endCoordinates.height, fromTop));
+    });
     const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setHeight(0));
     return () => { show.remove(); hide.remove(); };
   }, []);

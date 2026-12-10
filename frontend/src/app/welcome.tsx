@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { FadeIn, PressScale } from '../components/Motion';
@@ -19,6 +19,12 @@ export default function Welcome() {
   const [index, setIndex] = useState(0);
   const step = steps[index];
   const last = index === steps.length - 1;
+  // Android Back goes to the previous step like the on-screen Back button; only on step 1 does it leave (or close the app).
+  useEffect(() => {
+    if (index === 0) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { setIndex((i) => Math.max(0, i - 1)); return true; });
+    return () => sub.remove();
+  }, [index]);
   const finish = async (next: '/scan' | '/') => {
     await markWelcomeSeen();
     if (replay && next === '/') { router.back(); return; }
