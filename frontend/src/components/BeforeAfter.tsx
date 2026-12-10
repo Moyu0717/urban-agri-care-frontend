@@ -66,9 +66,10 @@ export default function BeforeAfter({ before, now, height = 240, exporting = fal
       <View style={[s.box, { height }]}>
         {main ? <PersistedPhoto uri={main.uri} height={height} cover /> : <LeafArt size={130} />}
         {canCompare ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: anim }]}><PersistedPhoto uri={before!.uri} height={height} cover /></Animated.View> : null}
-        <View style={s.badges}>
+        {/* "Add a photo" is a hint for the user, not for whoever receives the shared picture. */}
+        {exporting && !main ? null : <View style={s.badges}>
           <View style={s.badge}><Text style={s.badgeText}>{showBefore && !exporting ? `Before · ${date(before)}` : main ? `Now · ${date(main)}` : 'Add a photo'}</Text></View>
-        </View>
+        </View>}
       </View>
       {showBefore && !exporting ? <OpacitySlider value={opacity} onChange={changeOpacity} /> : null}
       {!canCompare && main && !exporting ? <Text style={s.hint}>Add another journal photo to compare with the first one.</Text> : null}
