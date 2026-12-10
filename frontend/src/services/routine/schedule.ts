@@ -101,5 +101,20 @@ export function generateSchedule(tasks: string[], routine: Routine, start: Date,
       if (!slots.some((slot) => slot.date === iso && slot.task === task)) slots.push({ id: `${iso}-${taskIndex}-${time}`, date: iso, time, task, reason, kind });
     }
   });
-  return slots.sort((a, b) => a.date.localeCompare(b.date) || a.time - b.time);
+  return limitPerDay(slots).sort((a, b) => a.date.localeCompare(b.date) || a.time - b.time);
+}
+
+/** At most this many steps on one day, so a day off does not collect every weekly task. */
+export const MAX_PER_DAY = 3;
+const priority: Record<ScheduleSlot['kind'], number> = { treat: 0, prune: 1, water: 2, inspect: 3, general: 4 };
+
+/** Keeps the most important steps of each day and moves steps that share a time 10 minutes apart. */
+function limitPerDay(slots: ScheduleSlot[]): ScheduleSlot[] {
+  const byDay = new Map<string, ScheduleSlot[]>();
+  slots.forEach((slot) => byDay.set(slot.date, [...(byDay.get(slot.date) ?? []), slot]));
+  return [...byDay.values()].flatMap((day) => {
+    const kept = [...day].sort((a, b) => priority[a.kind] - priority[b.kind] || a.time - b.time).slice(0, MAX_PER_DAY).sort((a, b) => a.time - b.time);
+    const used = new Set<number>();
+    return kept.map((slot) => { let time = slot.time; while (used.has(time)) time += 10; used.add(time); return time === slot.time ? slot : { ...slot, time, id: `${slot.date}-${slot.id}-${time}` }; });
+  });
 }

@@ -113,6 +113,10 @@ test('planner skips heading bullets, keeps a short list and does not schedule ea
   assert.deepEqual([...kinds].sort(), ['Apply copper fungicide', 'Check new leaves', 'Spray neem oil', 'Water at the base']);
   const noon = generateSchedule(['Water at the base'], defaultRoutine, new Date(2026, 10, 16, 12, 0));
   assert.ok(noon.every((slot) => slot.date !== '2026-11-16'));
+  const week = generateSchedule(many, defaultRoutine, new Date(2026, 10, 16));
+  const perDay = new Map<string, number[]>();
+  week.forEach((slot) => perDay.set(slot.date, [...(perDay.get(slot.date) ?? []), slot.time]));
+  for (const times of perDay.values()) { assert.ok(times.length <= 3); assert.equal(new Set(times).size, times.length); }
 });
 
 test('a user correction replaces the shown result and only shared corrections join the retrain queue', async () => {
