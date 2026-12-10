@@ -101,9 +101,9 @@
 // });
 
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { Banner, Button, Chip, Icon, Info, InputAction, LeafArt, Page, SectionTitle, ui, type IconName, Notice } from '../components/Ui';
+import { Banner, Button, Chip, Choice, Icon, Info, InputAction, LeafArt, Page, SectionTitle, ui, type IconName, Notice } from '../components/Ui';
 import PersistedPhoto from '../components/PersistedPhoto';
 import { useLocalStore } from '../services/storage/LocalStore';
 import { choosePhoto } from '../services/storage/photos';
@@ -116,6 +116,14 @@ import { Dialog, Sheet, useToast } from '../components/Motion';
 import { syncSlotReminders } from '../services/reminders/local';
 import { goHome } from '../components/Ui';
 
+type TimelineFilter = 'all' | 'diagnosis' | 'photo' | 'observation' | 'note';
+const FILTERS: { key: TimelineFilter; label: string; icon: IconName }[] = [
+  { key: 'all', label: 'All', icon: 'list-outline' },
+  { key: 'diagnosis', label: 'Scans', icon: 'bug-outline' },
+  { key: 'photo', label: 'Photos', icon: 'camera-outline' },
+  { key: 'observation', label: 'Compare', icon: 'git-compare-outline' },
+  { key: 'note', label: 'Notes', icon: 'create-outline' },
+];
 type TimelineItem = { id: string; kind: JournalEntry['kind'] | 'diagnosis'; createdAt: string; text: string; photoUri?: string; photos?: string[] };
 /** The timeline shows the short version; the full text opens on tap. */
 const summary = (text: string) => text.replace(' (user observation, not a model conclusion)', '');
@@ -130,6 +138,7 @@ export default function Journal() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [openEntry, setOpenEntry] = useState<TimelineItem | null>(null);
+  const [filter, setFilter] = useState<TimelineFilter>('all');
   const toast = useToast();
   const plantId = routePlantId ?? '';
   const plant = data.plants.find((item) => item.id === plantId);
@@ -170,6 +179,12 @@ export default function Journal() {
     ...diagnoses.map((item) => ({ id: item.id, kind: 'diagnosis' as const, createdAt: item.createdAt, text: `Scan: ${displayCondition(item.condition)}`, photoUri: item.photoUri })),
     ...entries.filter((entry) => entry.kind !== 'task' || data.plans.some((plan) => plan.plantId === plantId && plan.tasks.some((task) => task.id === entry.taskId && task.done))),
   ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const shown = timeline.filter((item) => filter === 'all' || item.kind === filter || (filter === 'note' && item.kind === 'task'));
+  // A comparison can use another plant's photo: name that plant so it does not read as this plant's progress.
+  const ownerOf = (uri: string) => data.journal.find((e) => e.photoUri === uri)?.plantId ?? data.diagnoses.find((d) => d.photoUri === uri)?.plantId;
+  const otherPlant = (item: TimelineItem) => { const id = item.photos?.map(ownerOf).find((owner) => owner && owner !== plantId); return id ? data.plants.find((p) => p.id === id)?.name ?? 'another plant' : undefined; };
+  const kinds = new Set<string>(timeline.map((item) => item.kind === 'task' ? 'note' : item.kind));
+  const filters = FILTERS.filter((f) => f.key === 'all' || kinds.has(f.key));
   const latestPhoto = entries.find((entry) => entry.photoUri)?.photoUri ?? diagnoses.find((item) => item.photoUri)?.photoUri;
   const kindIcon = (kind: string): IconName => ({ diagnosis: 'bug-outline', photo: 'camera-outline', task: 'checkmark-done-outline', observation: 'eye-outline', note: 'create-outline' } as Record<string, IconName>)[kind] ?? 'ellipse-outline';
   // The plant list now lives in the My Plants tab; this screen is always one plant's journal.
@@ -196,13 +211,17 @@ export default function Journal() {
     <Notice message={message} onClear={() => setMessage('')} />
     <InputAction placeholder="Write a note" value={note} onChangeText={setNote} action="Save" onAction={() => void saveNote()} multiline />
     <SectionTitle title="Timeline" />
-    {timeline.length ? timeline.map((entry, index) => <View key={entry.id} style={s.tlRow}>
-      <View style={s.tlRail}><View style={s.tlDot}><Icon name={kindIcon(entry.kind)} size={14} color="#fff" /></View>{index < timeline.length - 1 ? <View style={s.tlLine} /> : null}</View>
+    {filters.length > 2 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filters}>
+      {filters.map((f) => <Choice key={f.key} label={f.label} icon={f.icon} active={filter === f.key} onPress={() => setFilter(f.key)} />)}
+    </ScrollView> : null}
+    {shown.length ? shown.map((entry, index) => <View key={entry.id} style={s.tlRow}>
+      <View style={s.tlRail}><View style={s.tlDot}><Icon name={kindIcon(entry.kind)} size={14} color="#fff" /></View>{index < shown.length - 1 ? <View style={s.tlLine} /> : null}</View>
       <Pressable accessibilityRole="button" accessibilityLabel={`${formatWhen(entry.createdAt)}, ${summary(entry.text)}`} onPress={() => setOpenEntry(entry)} style={({ pressed }) => [s.tlCard, pressed && { opacity: 0.75 }]}>
         <View style={s.tlBody}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={s.tlDate}>{formatWhen(entry.createdAt)}</Text>
             <Text style={s.text} numberOfLines={2}>{summary(entry.text)}</Text>
+            {otherPlant(entry) ? <Text style={s.vs} numberOfLines={1}>vs {otherPlant(entry)}</Text> : null}
           </View>
           {(entry.photos?.length ? entry.photos.slice(0, 2) : entry.photoUri ? [entry.photoUri] : []).map((uri, i) => <View key={`${uri}-${i}`} style={s.tlThumb}><PersistedPhoto uri={uri} height={52} cover /></View>)}
           <Icon name="chevron-forward" size={15} color={theme.muted} />
@@ -241,6 +260,8 @@ const s = StyleSheet.create({
   tlLine: { flex: 1, width: 2, backgroundColor: theme.border, marginTop: 4 },
   tlCard: { flex: 1, minWidth: 0, backgroundColor: theme.surface, borderRadius: 18, padding: 14, marginBottom: 12, ...shadow },
   tlDate: { color: theme.muted, fontFamily: font.regular, fontSize: type.small, marginBottom: 4 },
+  filters: { gap: 8, paddingBottom: 12 },
+  vs: { color: theme.muted, fontFamily: font.medium, fontSize: type.small, marginTop: 2 },
   tlBody: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   tlThumb: { width: 52, borderRadius: 10, overflow: 'hidden' },
   tlHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
