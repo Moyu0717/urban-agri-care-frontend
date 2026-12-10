@@ -202,7 +202,7 @@ export default function Journal() {
       <View style={s.metaRow}><View style={s.metaItem}><Icon name="pulse-outline" size={15} color={theme.muted} /><Text style={s.meta}>{plural(diagnoses.length, 'diagnosis', 'diagnoses')}</Text></View><View style={s.metaItem}><Icon name="book-outline" size={15} color={theme.muted} /><Text style={s.meta}>{plural(entries.length, 'journal entry', 'journal entries')}</Text></View></View>
       <View style={{ height: 14 }} />
       <View style={s.chips}>
-        <Chip icon="images-outline" label="Album" onPress={() => void addPhoto('library')} />
+        <Chip icon="add-circle-outline" label="Add photo" onPress={() => void addPhoto('library')} />
         <Chip icon="camera-outline" label="Camera" onPress={() => void addPhoto('camera')} />
         <Chip icon="git-compare-outline" label="Compare" onPress={() => router.push({ pathname: '/compare', params: { plantId } })} />
         <Chip icon="share-social-outline" label="Share" onPress={() => router.push({ pathname: '/share', params: { plantId } })} />

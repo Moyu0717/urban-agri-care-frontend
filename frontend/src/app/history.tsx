@@ -10,6 +10,7 @@
 // import { cropIcon } from '../utils/crops';
 // import { effective } from '../services/feedback/corrections';
 // import { Dialog, useToast } from '../components/Motion';
+import { deleteFileIfUnused } from '../services/storage/photoLibrary';
 import { removeScan } from '../services/storage/planUpdates';
 
 // type Filter = 'All' | Diagnosis['status'];
@@ -118,7 +119,8 @@ export default function History() {
   const remove = async () => {
     if (!deleting) return;
     const target = deleting; setDeleting(null);
-    try { await update((old) => removeScan(old, target.id)); toast('Deleted', 'trash'); }
+    // The scan's photo leaves the Gallery with it; the file is freed once nothing else shows it.
+    try { await update((old) => removeScan(old, target.id)); deleteFileIfUnused(removeScan(data, target.id), target.photoUri); toast('Deleted', 'trash'); }
     catch { toast('Could not delete', 'alert-circle'); }
   };
   const [filter, setFilter] = useState<Filter>('All');
@@ -175,7 +177,7 @@ export default function History() {
         </Pressable>
       );
     }) : <Info>{data.diagnoses.length ? 'No match.' : 'No saved diagnoses yet.'}</Info>}
-    <Dialog visible={!!deleting} onClose={() => setDeleting(null)} icon="trash-outline" color={theme.danger} title="Delete this scan?" message={deleting ? `${deleting.crop} · ${displayCondition(deleting.condition)}` : undefined} actions={[
+    <Dialog visible={!!deleting} onClose={() => setDeleting(null)} icon="trash-outline" color={theme.danger} title="Delete this scan?" message={deleting ? `${deleting.crop} · ${displayCondition(deleting.condition)}${deleting.photoUri ? '. Its photo is removed from the Gallery too.' : ''}` : undefined} actions={[
       { label: 'Delete', kind: 'danger', onPress: () => void remove() },
       { label: 'Cancel', kind: 'plain', onPress: () => setDeleting(null) },
     ]} />
