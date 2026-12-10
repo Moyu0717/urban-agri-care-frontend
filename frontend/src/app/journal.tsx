@@ -124,7 +124,7 @@ const FILTERS: { key: TimelineFilter; label: string; icon: IconName }[] = [
   { key: 'observation', label: 'Compare', icon: 'git-compare-outline' },
   { key: 'note', label: 'Notes', icon: 'create-outline' },
 ];
-type TimelineItem = { id: string; kind: JournalEntry['kind'] | 'diagnosis'; createdAt: string; text: string; photoUri?: string; photos?: string[] };
+type TimelineItem = { id: string; kind: JournalEntry['kind'] | 'diagnosis'; createdAt: string; text: string; photoUri?: string; photos?: string[]; otherPlantId?: string };
 /** The timeline shows the short version; the full text opens on tap. */
 const summary = (text: string) => text.replace(' (user observation, not a model conclusion)', '');
 
@@ -182,7 +182,7 @@ export default function Journal() {
   const shown = timeline.filter((item) => filter === 'all' || item.kind === filter || (filter === 'note' && item.kind === 'task'));
   // A comparison can use another plant's photo: name that plant so it does not read as this plant's progress.
   const ownerOf = (uri: string) => data.journal.find((e) => e.photoUri === uri)?.plantId ?? data.diagnoses.find((d) => d.photoUri === uri)?.plantId;
-  const otherPlant = (item: TimelineItem) => { const id = item.photos?.map(ownerOf).find((owner) => owner && owner !== plantId); return id ? data.plants.find((p) => p.id === id)?.name ?? 'another plant' : undefined; };
+  const otherPlant = (item: TimelineItem) => { const id = item.otherPlantId ?? item.photos?.map(ownerOf).find((owner) => owner && owner !== plantId); return id ? data.plants.find((p) => p.id === id)?.name ?? 'another plant' : undefined; };
   const kinds = new Set<string>(timeline.map((item) => item.kind === 'task' ? 'note' : item.kind));
   const filters = FILTERS.filter((f) => f.key === 'all' || kinds.has(f.key));
   const latestPhoto = entries.find((entry) => entry.photoUri)?.photoUri ?? diagnoses.find((item) => item.photoUri)?.photoUri;

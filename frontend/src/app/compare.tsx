@@ -38,7 +38,7 @@ export default function Compare() {
   const [message, setMessage] = useState('');
   const save = async () => {
     if (!plant || !choice || !ready) return;
-    const entry: JournalEntry = { id: uid('observe'), plantId, kind: 'observation', text: `${choice}${note.trim() ? ` — ${note.trim()}` : ''} (user observation, not a model conclusion)`, photos: [pair[0]!.uri, pair[1]!.uri], createdAt: new Date().toISOString() };
+    const entry: JournalEntry = { id: uid('observe'), plantId, kind: 'observation', text: `${choice}${note.trim() ? ` — ${note.trim()}` : ''} (user observation, not a model conclusion)`, photos: [pair[0]!.uri, pair[1]!.uri], otherPlantId: pair.map((p) => p?.plantId).find((id) => id && id !== plantId), createdAt: new Date().toISOString() };
     try { await update((old) => ({ ...old, journal: [...old.journal, entry] })); toast('Observation saved', 'checkmark-circle'); if (router.canGoBack()) router.back(); else router.replace({ pathname: '/journal', params: { plantId } }); }
     catch { setMessage('Observation was not saved.'); }
   };
