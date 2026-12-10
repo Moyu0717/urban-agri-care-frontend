@@ -185,7 +185,7 @@ import { Animated, Pressable, StyleSheet, Switch, Text, View } from 'react-nativ
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import GuidanceMarkdown from '../components/GuidanceMarkdown';
 import PlantGrowthLoader from '../components/PlantGrowthLoader';
-import { Banner, Button, Card, Choice, Icon, Info, LeafArt, Page, Pill, RoundButton, ui, type IconName } from '../components/Ui';
+import { Banner, Button, Card, Choice, Icon, Info, LeafArt, Page, Pill, RoundButton, ui, goHome, type IconName } from '../components/Ui';
 import { displayCondition, labelsFor, type LabelOption } from '../data/labels';
 import { hasConsent } from '../data/terms';
 import { applyCorrection, effective } from '../services/feedback/corrections';
@@ -256,7 +256,7 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
       if (!controller.signal.aborted) setErrors((old) => ({ ...old, [next]: cause instanceof ApiError ? `${cause.code}: ${cause.message}` : `Could not save guidance: ${String(cause)}` }));
     } finally { inFlight.current[next] = false; if (!controller.signal.aborted) setPending((old) => ({ ...old, [next]: false })); }
   };
-  if (!diagnosis) return <Page title="Model Result" back><Banner tone="error" text="Diagnosis not found. Return to Home." /><Button label="Home" icon="home" onPress={() => router.replace('/')} /></Page>;
+  if (!diagnosis) return <Page title="Model Result" back><Banner tone="error" text="Diagnosis not found. Return to Home." /><Button label="Home" icon="home" onPress={goHome} /></Page>;
   const facts: { icon: IconName; label: string; value: string }[] = [
     { icon: cropIcon(diagnosis.crop), label: 'Crop', value: diagnosis.crop },
     ...(diagnosis.correction ? [{ icon: 'hardware-chip-outline' as IconName, label: 'Model said', value: displayCondition(stored?.condition ?? '') }] : diagnosis.confidence !== undefined ? [{ icon: 'analytics-outline' as IconName, label: diagnosis.isMock ? 'Confidence (mock)' : 'Confidence', value: `${Math.round(diagnosis.confidence * 100)}%` }] : []),

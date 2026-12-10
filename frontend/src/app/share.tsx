@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Platform, Share, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import BeforeAfter from '../components/BeforeAfter';
-import { Banner, Button, Icon, Page, ui, Notice } from '../components/Ui';
+import { Banner, Button, Icon, Page, ui, Notice, goHome } from '../components/Ui';
 import { useLocalStore } from '../services/storage/LocalStore';
 import { font, shadow, theme, type, lineHeight } from '../theme';
 import { effective } from '../services/feedback/corrections';
@@ -16,10 +16,14 @@ export default function ShareCard() {
   const [message, setMessage] = useState('');
   const [now] = useState(() => Date.now());
   const plant = data.plants.find((item) => item.id === plantId);
-  const photos = data.journal.filter((item) => item.plantId === plantId && item.photoUri).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const diagnoses = data.diagnoses.map(effective).filter((item) => item.plantId === plantId).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  // Journal photos and scan photos of this plant, oldest first, so the first scan can be the "before" picture.
+  const journalPhotos = data.journal.filter((item) => item.plantId === plantId && item.photoUri);
+  const photos = [...journalPhotos, ...diagnoses.filter((item) => item.photoUri && !journalPhotos.some((entry) => entry.photoUri === item.photoUri))]
+    .map((item) => ({ photoUri: item.photoUri!, createdAt: item.createdAt })).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const plans = data.plans.filter((item) => item.plantId === plantId);
-  const tasks = plans.flatMap((plan) => plan.tasks);
+  // Care steps now live in each plan's schedule; older plans may still have plain tasks.
+  const tasks = [...plans.flatMap((plan) => plan.tasks), ...plans.flatMap((plan) => plan.schedule?.slots ?? [])];
   const done = tasks.filter((task) => task.done).length;
   const observation = data.journal.filter((item) => item.plantId === plantId && item.kind === 'observation').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
   const start = diagnoses[0]?.createdAt ?? plant?.createdAt;
@@ -28,7 +32,7 @@ export default function ShareCard() {
   const first = photos[0];
   const latest = photos.length > 1 ? photos[photos.length - 1] : undefined;
 
-  if (!plant) return <Page title="Share Progress" back><Banner tone="error" text="Plant not found." /><Button label="Home" icon="home-outline" onPress={() => router.replace('/')} /></Page>;
+  if (!plant) return <Page title="Share Progress" back><Banner tone="error" text="Plant not found." /><Button label="Home" icon="home-outline" onPress={goHome} /></Page>;
 
   const summary = [
     `${plant.name} (${plant.crop}) — Day ${days} of care`,
@@ -64,7 +68,7 @@ export default function ShareCard() {
 
     <Notice message={message} onClear={() => setMessage('')} />
     <Button label="Share Progress" icon="share-social-outline" onPress={() => void share()} />
-    {photos.length < 2 ? <Button label="Add a Journal Photo" icon="camera-outline" outline onPress={() => router.push({ pathname: '/journal', params: { plantId } })} /> : null}
+    {photos.length < 2 ? <Button label="Add a Journal Photo" icon="camera-outline" outline onPress={() => router.dismissTo({ pathname: '/journal', params: { plantId } })} /> : null}
   </Page>;
 }
 const s = StyleSheet.create({

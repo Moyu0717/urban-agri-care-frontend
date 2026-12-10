@@ -22,7 +22,10 @@ export default function Welcome() {
   const finish = async (next: '/scan' | '/') => {
     await markWelcomeSeen();
     if (replay && next === '/') { router.back(); return; }
-    router.replace(next);
+    if (replay) { router.replace(next); return; }
+    // First launch: keep Home underneath, so Back from the scan or its result lands on Home instead of closing the app.
+    router.replace('/');
+    if (next === '/scan') router.push('/scan');
   };
 
   return <SafeAreaView style={s.safe} edges={['top', 'bottom', 'left', 'right']}>

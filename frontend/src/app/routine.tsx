@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from
 import { router, useLocalSearchParams } from 'expo-router';
 import { Banner, Button, Card, Choice, Icon, Page, ui, type IconName, Notice } from '../components/Ui';
 import { Dialog, Sheet, useToast } from '../components/Motion';
-import { goBack } from '../components/Ui';
+import { goBack, goHome } from '../components/Ui';
 import { useLocalStore } from '../services/storage/LocalStore';
 import { syncSlotReminders } from '../services/reminders/local';
 import { PLANNER_SOURCE, defaultRoutine, formatTime, generateSchedule, routinePresets, tasksFromMarkdown } from '../services/routine/schedule';
@@ -84,7 +84,7 @@ export default function RoutinePlanner() {
 
 const presetIcon: Record<string, IconName> = { Office: 'briefcase-outline', Early: 'alarm-outline', Student: 'school-outline', Home: 'home-outline' };
 
-  if (!plan) return <Page title="Recovery Schedule" back><Banner tone="error" text="Care Plan not found. Open this from a Care Plan." /><Button label="Home" icon="home-outline" onPress={() => router.replace('/')} /></Page>;
+  if (!plan) return <Page title="Recovery Schedule" back><Banner tone="error" text="Care Plan not found. Open this from a Care Plan." /><Button label="Home" icon="home-outline" onPress={goHome} /></Page>;
   return <Page title={plant?.name ?? 'Schedule'} back>
     <View style={[ui.rowWrap, { flexWrap: 'nowrap', gap: 6 }]}>{routinePresets.map((preset) => <Choice fill key={preset.label} label={preset.label} active={JSON.stringify(preset.routine) === JSON.stringify(routine)} icon={presetIcon[preset.label] ?? 'person-outline'} onPress={() => { setRoutine(preset.routine); setSlots(null); }} />)}</View>
     <Card>
@@ -134,8 +134,8 @@ const presetIcon: Record<string, IconName> = { Office: 'briefcase-outline', Earl
     </Sheet>
     <Dialog visible={ready} onClose={() => router.replace({ pathname: '/care-plan', params: { id: plan.id } })} icon="sparkles" title="Plan ready" actions={[
       { label: 'Open plan', onPress: () => router.replace({ pathname: '/care-plan', params: { id: plan.id } }) },
-      { label: 'Scan another', kind: 'plain', onPress: () => router.replace('/scan') },
-      { label: 'Home', kind: 'plain', onPress: () => router.dismissTo('/') },
+      { label: 'Scan another', kind: 'plain', onPress: () => { goHome(); router.push('/scan'); } },
+      { label: 'Home', kind: 'plain', onPress: goHome },
     ]} />
     <Sheet visible={adding} onClose={() => setAdding(false)} title="New step">
       <Text style={s.fieldLabel}>Day</Text>

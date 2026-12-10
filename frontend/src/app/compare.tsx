@@ -26,7 +26,9 @@ export default function Compare() {
   const [picking, setPicking] = useState<0 | 1 | null>(null);
   const defaults: [Photo | undefined, Photo | undefined] = own.length >= 2 ? [own[0], own[own.length - 1]] : [own[0] ?? others[0], own.length >= 2 ? own[own.length - 1] : undefined];
   const pair: [Photo | undefined, Photo | undefined] = pickedIds ? [all.find((p) => p.id === pickedIds[0]), all.find((p) => p.id === pickedIds[1])] : defaults;
-  const choose = (photo: Photo) => { if (picking === null) return; const next: [string, string] = [pair[0]?.id ?? '', pair[1]?.id ?? '']; next[picking] = photo.id; setPickedIds(next); setPicking(null); };
+  // The photo already on the other side cannot be picked again: before and after must be two different photos.
+  const otherId = picking === null ? undefined : pair[picking ? 0 : 1]?.id;
+  const choose = (photo: Photo) => { if (picking === null || photo.id === otherId) return; const next: [string, string] = [pair[0]?.id ?? '', pair[1]?.id ?? '']; next[picking] = photo.id; setPickedIds(next); setPicking(null); };
   const ready = !!pair[0] && !!pair[1];
   const plantName = (id?: string) => data.plants.find((p) => p.id === id)?.name ?? '';
   const [choice, setChoice] = useState<(typeof choices)[number] | null>(null);
@@ -56,7 +58,7 @@ export default function Compare() {
     <Sheet visible={picking !== null} onClose={() => setPicking(null)} title={picking ? 'After' : 'Before'}>
       {[{ key: 'own', list: own }, { key: 'others', list: others }].filter((g) => g.list.length).map((g) => <View key={g.key}>
         {g.key === 'others' ? <Text style={[ui.label, { marginVertical: 8 }]}>Other plants</Text> : null}
-        <View style={s.grid}>{g.list.map((photo) => { const on = pair[picking ?? 0]?.id === photo.id; return <Pressable key={photo.id} accessibilityRole="button" accessibilityLabel={`Photo ${formatDateTime(photo.createdAt)}`} onPress={() => choose(photo)} style={[s.tile, on && s.tileOn]}>
+        <View style={s.grid}>{g.list.map((photo) => { const on = pair[picking ?? 0]?.id === photo.id; const taken = photo.id === otherId; return <Pressable key={photo.id} accessibilityRole="button" accessibilityState={{ disabled: taken }} disabled={taken} accessibilityLabel={`Photo ${formatDateTime(photo.createdAt)}`} onPress={() => choose(photo)} style={[s.tile, on && s.tileOn, taken && { opacity: 0.35 }]}>
           <PersistedPhoto uri={photo.uri} height={100} cover />
           <Text style={s.tileText} numberOfLines={1}>{g.key === 'others' ? plantName(photo.plantId) : formatDateTime(photo.createdAt)}</Text>
         </Pressable>; })}</View>

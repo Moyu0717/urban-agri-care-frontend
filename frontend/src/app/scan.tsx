@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { Banner, Button, Icon, Page, type IconName } from '../components/Ui';
+import { Banner, Button, Icon, Page, goBack, type IconName } from '../components/Ui';
 import { font, shadow, theme, type } from '../theme';
 import PersistedPhoto from '../components/PersistedPhoto';
 import PlantGrowthLoader from '../components/PlantGrowthLoader';
@@ -59,7 +59,7 @@ function LiveScan() {
       void analyse(uri);
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
   };
-  const cancel = () => { request.current?.abort(); setRunning(false); router.replace('/'); };
+  const cancel = () => { request.current?.abort(); setRunning(false); goBack(); };
 
   return <Page title={running ? 'Analyzing Leaf' : 'Scan Leaf'} back>
     {photo ? <PersistedPhoto uri={photo} height={220} cover /> : null}
@@ -94,7 +94,7 @@ function DemoScan() {
   return <Page title="Analyzing Leaf" back>
     <PlantGrowthLoader active={running} stepMs={420} />
     {error ? <Banner tone="error" text={error} /> : null}
-    <Button label={error ? 'Retry Demo' : 'Cancel'} icon={error ? 'refresh' : 'close'} onPress={() => error ? (setError(''), setRunning(true)) : router.replace('/')} outline />
+    <Button label={error ? 'Retry Demo' : 'Cancel'} icon={error ? 'refresh' : 'close'} onPress={() => error ? (setError(''), setRunning(true)) : goBack()} outline />
   </Page>;
 }
 

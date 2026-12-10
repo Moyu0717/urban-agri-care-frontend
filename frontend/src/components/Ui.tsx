@@ -24,6 +24,17 @@ const tabs: { key: TabKey; label: string; icon: IconName; activeIcon: IconName; 
 ];
 
 export function goBack() { if (router.canGoBack()) router.back(); else router.replace('/'); }
+/** Back to Home without stacking a second Home: pops to it, or replaces this screen when Home is not below. */
+export function goHome() { router.dismissTo('/'); }
+/**
+ * Tab switch. Home stays at the bottom of the stack and at most one other tab sits on it,
+ * so the Android back button goes tab → Home → exit instead of replaying every tab visited.
+ */
+export function goTab(path: '/' | '/schedule' | '/plants' | '/history', from: TabKey) {
+  if (path === '/') goHome();
+  else if (from === 'home') router.push(path);
+  else router.replace(path);
+}
 
 /**
  * Screen shell. `tab` shows the bottom navigation; `back` shows a round back button.
@@ -35,7 +46,7 @@ export function Page({ title, subtitle, back = false, tab, right, hero, tint, ch
       {back || right ? <View style={s.topBar}>
         {back ? <RoundButton icon="chevron-back" label="Back" onPress={goBack} /> : <View />}
         {back && title ? <Text style={s.topTitle} numberOfLines={1}>{title}</Text> : null}
-        <View style={s.topRight}>{right}{back ? <RoundButton icon="home-outline" label="Home" onPress={() => router.dismissTo('/')} /> : null}{!right && !back ? <View style={{ width: 36 }} /> : null}</View>
+        <View style={s.topRight}>{right}{back ? <RoundButton icon="home-outline" label="Home" onPress={goHome} /> : null}{!right && !back ? <View style={{ width: 36 }} /> : null}</View>
       </View> : null}
       {hero}
       {!back && title ? <Text style={s.title}>{title}</Text> : null}
@@ -53,7 +64,7 @@ export function TabBar({ active }: { active: TabKey }) {
         const on = tab.key === active;
         // Scan is the main action: a raised round button in the middle of the bar.
         if (tab.key === 'scan') return <View key={tab.key} style={s.tab}><Pressable accessibilityRole="button" accessibilityLabel="Scan a leaf" onPress={() => router.push('/scan')} style={({ pressed }) => [s.scanFab, pressed && { transform: [{ scale: 0.94 }] }]}><Icon name="scan" size={26} color="#fff" /></Pressable></View>;
-        return <Pressable key={tab.key} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={tab.label} onPress={() => { if (!on) router.navigate(tab.path); }} style={s.tab}>
+        return <Pressable key={tab.key} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={tab.label} onPress={() => { if (!on && tab.path !== '/scan') goTab(tab.path, active); }} style={s.tab}>
           <View style={[s.tabIcon, on && s.tabIconOn]}><Icon name={on ? tab.activeIcon : tab.icon} size={19} color={on ? '#fff' : theme.muted} /></View>
           <Text style={[s.tabLabel, on && s.tabLabelOn]}>{tab.label}</Text>
         </Pressable>;

@@ -6,10 +6,22 @@ import { PlusJakartaSans_500Medium } from '@expo-google-fonts/plus-jakarta-sans/
 import { PlusJakartaSans_600SemiBold } from '@expo-google-fonts/plus-jakarta-sans/600SemiBold';
 import { PlusJakartaSans_700Bold } from '@expo-google-fonts/plus-jakarta-sans/700Bold';
 import { ToastProvider } from '../components/Motion';
-import { LocalStoreProvider } from '../services/storage/LocalStore';
+import { LocalStoreProvider, useLocalStore } from '../services/storage/LocalStore';
+import { useWelcomeSeen } from '../services/onboarding/welcome';
 import { font } from '../theme';
 
 const tabScreens = ['index', 'schedule', 'plants', 'history', 'welcome'];
+
+/**
+ * Screens open only after saved data and the welcome flag are read. Before that every list is empty,
+ * so Home flashed the first-time hint and a reopened Journal/Result/Care Plan redirected or said "not found".
+ */
+function Screens() {
+  const { ready } = useLocalStore();
+  const welcomeSeen = useWelcomeSeen();
+  if (!ready || welcomeSeen === null) return null;
+  return <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>{tabScreens.map((name) => <Stack.Screen key={name} name={name} options={{ animation: 'none' }} />)}</Stack>;
+}
 
 export default function Layout() {
   // One font family for the whole app. Bundled with the app, so it works offline and in Expo Go.
@@ -20,5 +32,5 @@ export default function Layout() {
     [font.bold]: PlusJakartaSans_700Bold,
   });
   if (!loaded && !failed) return null;
-  return <LocalStoreProvider><ToastProvider><StatusBar style="dark" /><Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>{tabScreens.map((name) => <Stack.Screen key={name} name={name} options={{ animation: 'none' }} />)}</Stack></ToastProvider></LocalStoreProvider>;
+  return <LocalStoreProvider><ToastProvider><StatusBar style="dark" /><Screens /></ToastProvider></LocalStoreProvider>;
 }
