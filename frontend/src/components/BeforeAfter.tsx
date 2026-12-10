@@ -23,7 +23,8 @@ function OpacitySlider({ value, onChange }: { value: number; onChange: (v: numbe
   </View>;
 }
 
-export default function BeforeAfter({ before, now, height = 240 }: { before?: Shot; now?: Shot; height?: number }) {
+/** `exporting`: the picture that gets shared, so no buttons, and side by side when there are two photos. */
+export default function BeforeAfter({ before, now, height = 240, exporting = false }: { before?: Shot; now?: Shot; height?: number; exporting?: boolean }) {
   const [mode, setMode] = useState<'overlay' | 'side'>('overlay');
   const [showBefore, setShowBefore] = useState(false);
   const [opacity, setOpacity] = useState(1);
@@ -47,9 +48,10 @@ export default function BeforeAfter({ before, now, height = 240 }: { before?: Sh
 
   const date = (shot?: Shot) => shot ? formatDate(shot.createdAt) : '';
   const main = now ?? before;
+  const view = exporting ? (canCompare ? 'side' : 'overlay') : mode;
 
   return <View style={{ marginTop: 16 }}>
-    <View style={s.toolbar}>
+    {exporting ? null : <View style={s.toolbar}>
       {mode === 'overlay' ? <Pressable accessibilityRole="button" accessibilityState={{ selected: showBefore, disabled: !canCompare }} disabled={!canCompare} onPress={() => setShowBefore((v) => !v)} style={[s.toggle, showBefore && s.toggleOn, !canCompare && { opacity: 0.45 }]}>
         <Icon name="layers-outline" size={16} color={showBefore ? '#fff' : theme.primary} />
         <Text style={[s.toggleText, showBefore && { color: '#fff' }]}>{showBefore ? 'Hide before' : 'Show before'}</Text>
@@ -58,18 +60,18 @@ export default function BeforeAfter({ before, now, height = 240 }: { before?: Sh
         <Icon name="git-compare-outline" size={16} color={mode === 'side' ? '#fff' : theme.primary} />
         <Text style={[s.toggleText, mode === 'side' && { color: '#fff' }]}>Side by side</Text>
       </Pressable>
-    </View>
+    </View>}
 
-    {mode === 'overlay' ? <>
+    {view === 'overlay' ? <>
       <View style={[s.box, { height }]}>
         {main ? <PersistedPhoto uri={main.uri} height={height} cover /> : <LeafArt size={130} />}
         {canCompare ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: anim }]}><PersistedPhoto uri={before!.uri} height={height} cover /></Animated.View> : null}
         <View style={s.badges}>
-          <View style={s.badge}><Text style={s.badgeText}>{showBefore ? `Before · ${date(before)}` : main ? `Now · ${date(main)}` : 'Add a photo'}</Text></View>
+          <View style={s.badge}><Text style={s.badgeText}>{showBefore && !exporting ? `Before · ${date(before)}` : main ? `Now · ${date(main)}` : 'Add a photo'}</Text></View>
         </View>
       </View>
-      {showBefore ? <OpacitySlider value={opacity} onChange={changeOpacity} /> : null}
-      {!canCompare && main ? <Text style={s.hint}>Add another journal photo to compare with the first one.</Text> : null}
+      {showBefore && !exporting ? <OpacitySlider value={opacity} onChange={changeOpacity} /> : null}
+      {!canCompare && main && !exporting ? <Text style={s.hint}>Add another journal photo to compare with the first one.</Text> : null}
     </> : <View style={s.side}>
       {[{ label: 'Before', shot: before }, { label: 'Now', shot: now }].map((item) => <View key={item.label} style={s.sideCol}>
         <View style={[s.box, { height: height * 0.68 }]}>{item.shot ? <PersistedPhoto uri={item.shot.uri} height={height * 0.68} cover /> : <LeafArt size={90} />}</View>

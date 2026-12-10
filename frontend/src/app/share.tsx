@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
+import { captureRef } from 'react-native-view-shot';
+import * as Sharing from 'expo-sharing';
 import { Platform, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import BeforeAfter from '../components/BeforeAfter';
@@ -15,6 +17,9 @@ export default function ShareCard() {
   const { plantId, observationId } = useLocalSearchParams<{ plantId: string; observationId?: string }>();
   const { data } = useLocalStore();
   const [message, setMessage] = useState('');
+  const cardRef = useRef<ComponentRef<typeof View>>(null);
+  const [exporting, setExporting] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [now] = useState(() => Date.now());
   const plant = data.plants.find((item) => item.id === plantId);
   const diagnoses = data.diagnoses.map(effective).filter((item) => item.plantId === plantId).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
@@ -48,20 +53,32 @@ export default function ShareCard() {
     'Tracked with Urban Agri-Care',
   ].filter(Boolean).join('\n');
 
+  const shareText = async () => {
+    const result = await Share.share({ message: summary, title: `${plant.name} progress` });
+    setMessage(result.action === Share.sharedAction ? 'Progress card shared.' : '');
+  };
+  // Share the card itself as a picture. The card is redrawn without its buttons first, then captured.
   const share = async () => {
+    if (busy) return;
+    setBusy(true);
     try {
-      // Text share works in Expo Go. iOS can also attach the latest photo by file URL.
-      const photo = (latest ?? first)?.photoUri;
-      const result = await Share.share(Platform.OS === 'ios' && photo ? { message: summary, url: photo } : { message: summary, title: `${plant.name} progress` });
-      setMessage(result.action === Share.sharedAction ? 'Progress card shared.' : 'Share cancelled.');
-    } catch (cause) { setMessage(`Could not open the share sheet: ${String(cause)}`); }
+      if (Platform.OS === 'web' || !(await Sharing.isAvailableAsync())) { await shareText(); return; }
+      setExporting(true);
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      const uri = await captureRef(cardRef, { format: 'png', quality: 1, result: 'tmpfile' });
+      setExporting(false);
+      await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: `${plant.name} progress`, UTI: 'public.png' });
+    } catch {
+      setExporting(false);
+      try { await shareText(); } catch (cause) { setMessage(`Could not open the share sheet: ${String(cause)}`); }
+    } finally { setBusy(false); }
   };
 
   return <Page title="Share Progress" back>
     {observations.length > 1 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.picks}>
       {observations.map((item) => <Choice key={item.id} label={formatDateTime(item.createdAt)} icon="git-compare-outline" active={item.id === observation?.id} onPress={() => setPickedId(item.id)} />)}
     </ScrollView> : null}
-    <View style={s.card}>
+    <View ref={cardRef} collapsable={false} style={s.card}>
       <View style={s.cardTop}>
         <Text style={ui.label}>Recovery card</Text>
         <View style={s.dayBadge}><Text style={s.dayNum}>{days}</Text><Text style={s.dayLabel}>{days === 1 ? 'day' : 'days'}</Text></View>
@@ -69,14 +86,14 @@ export default function ShareCard() {
       <Text style={s.name}>{plant.name}</Text>
       <Text style={ui.italic}>{plant.crop}{condition ? ` · ${condition}` : ''}</Text>
 
-      <BeforeAfter before={first?.photoUri ? { uri: first.photoUri, createdAt: first.createdAt } : undefined} now={latest?.photoUri ? { uri: latest.photoUri, createdAt: latest.createdAt } : undefined} />
+      <BeforeAfter exporting={exporting} before={first?.photoUri ? { uri: first.photoUri, createdAt: first.createdAt } : undefined} now={latest?.photoUri ? { uri: latest.photoUri, createdAt: latest.createdAt } : undefined} />
 
       {observation ? <View style={s.quote}><Icon name="chatbubble-ellipses-outline" size={16} color={theme.muted} /><Text style={s.quoteText}>{observation.text.replace(' (user observation, not a model conclusion)', '')}</Text></View> : null}
       <View style={s.brandRow}><Icon name="leaf" size={14} /><Text style={s.brand}>Urban Agri-Care</Text></View>
     </View>
 
     <Notice message={message} onClear={() => setMessage('')} />
-    <Button label="Share Progress" icon="share-social-outline" onPress={() => void share()} />
+    <Button label={busy ? 'Preparing…' : 'Share Progress'} icon="share-social-outline" disabled={busy} onPress={() => void share()} />
     {photos.length < 2 ? <Button label="Add a Journal Photo" icon="camera-outline" outline onPress={() => router.dismissTo({ pathname: '/journal', params: { plantId } })} /> : null}
   </Page>;
 }
