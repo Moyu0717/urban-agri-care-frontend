@@ -95,8 +95,8 @@ import { useEffect, useState } from 'react';
 import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Redirect, router } from 'expo-router';
 import PersistedPhoto from '../components/PersistedPhoto';
-import { FadeIn, PopIn, PressScale, useReducedMotion } from '../components/Motion';
-import { Icon, Page, RoundButton, SectionTitle, type IconName } from '../components/Ui';
+import { Dialog, FadeIn, PopIn, PressScale, useReducedMotion, useToast } from '../components/Motion';
+import { Icon, Page, Progress, RoundButton, SectionTitle, type IconName } from '../components/Ui';
 import { useWelcomeSeen } from '../services/onboarding/welcome';
 import { useLocalStore } from '../services/storage/LocalStore';
 import { formatTime } from '../services/routine/schedule';
@@ -104,8 +104,11 @@ import { currentStreak, isKeySlot, scheduleDays } from '../services/routine/stre
 import { FLAME, weekWindow } from '../components/Streak';
 import { useToggleSlot } from '../services/routine/useToggleSlot';
 import { cropIcon } from '../utils/crops';
-import { font, shadow, theme, type, statusColors } from '../theme';
+import { greetingFor } from '../utils/dates';
+import { livePlans } from '../services/storage/planUpdates';
+import { font, isDark, setThemePref, shadow, theme, type, statusColors, themed } from '../theme';
 import { effective } from '../services/feedback/corrections';
+import { useThemeVersion } from '../useThemeVersion';
 
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 /** Feature shortcuts under the main scan action (LeafAid-style flow: one big action, then easy entry points). */
@@ -114,7 +117,7 @@ const features: { icon: IconName; label: string; path: '/guide' | '/crops' | '/g
   { icon: 'leaf-outline', label: 'Supported Plants', path: '/crops' },
   { icon: 'images-outline', label: 'Gallery', path: '/gallery' },
 ];
-const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
+const greeting = () => greetingFor(new Date().getHours());
 
 /** First-time hint under the scan button: a bouncing arrow and three words. */
 function StartHint() {
@@ -136,15 +139,19 @@ function StartHint() {
 }
 
 export default function Home() {
+  useThemeVersion();
   const { data, error } = useLocalStore();
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
   const plants = data.plants.filter((plant) => !q || plant.name.toLowerCase().includes(q) || plant.crop.toLowerCase().includes(q));
   const today = todayIso();
-  const todayTasks = data.plans.flatMap((plan) => (plan.schedule?.slots ?? []).filter((slot) => slot.date === today).map((slot) => ({ ...slot, planId: plan.id, plant: data.plants.find((p) => p.id === plan.plantId)?.name ?? 'Plant' }))).sort((a, b) => a.time - b.time);
+  const todayTasks = livePlans(data).flatMap((plan) => (plan.schedule?.slots ?? []).filter((slot) => slot.date === today).map((slot) => ({ ...slot, planId: plan.id, plant: data.plants.find((p) => p.id === plan.plantId)?.name ?? 'Plant' }))).sort((a, b) => a.time - b.time);
 
   const toggleSlot = useToggleSlot();
-  const allDays = scheduleDays(data.plans.flatMap((plan) => plan.schedule?.slots ?? []), today);
+  // When today is free, the next upcoming step is shown instead, so the Home page is never a dead end.
+  const nextTask = livePlans(data).flatMap((plan) => (plan.schedule?.slots ?? []).filter((slot) => slot.date > today && !slot.done).map((slot) => ({ ...slot, plant: data.plants.find((p) => p.id === plan.plantId)?.name ?? 'Plant' })))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.time - b.time)[0];
+  const allDays = scheduleDays(livePlans(data).flatMap((plan) => plan.schedule?.slots ?? []), today);
   const streak = currentStreak(allDays, today);
   const week = weekWindow(allDays, today);
   // Fit the page to the phone: short screens show fewer tasks and smaller plant cards.
@@ -153,17 +160,26 @@ export default function Home() {
   const maxTasks = compact ? 2 : 3;
   const imageH = compact ? 64 : 80;
   const shownTasks = todayTasks.filter((task) => !task.done).concat(todayTasks.filter((task) => task.done)).slice(0, maxTasks);
+  const doneToday = todayTasks.filter((task) => task.done).length;
+  const allDone = todayTasks.length > 0 && doneToday === todayTasks.length;
+  // Celebrate the moment the last step of the day is ticked (not when Home opens with everything already done).
+  const [celebrate, setCelebrate] = useState(false);
+  const [lastDone, setLastDone] = useState(allDone);
+  if (allDone !== lastDone) { setLastDone(allDone); if (allDone) setCelebrate(true); }
+  const toast = useToast();
+  const toggleTheme = () => { setThemePref(isDark ? 'light' : 'dark'); toast(isDark ? 'Dark mode on' : 'Light mode on', isDark ? 'moon' : 'sunny'); };
 
   const welcomeSeen = useWelcomeSeen();
   if (welcomeSeen === false) return <Redirect href="/welcome" />;
 
   return <Page tab="home">
     <View style={s.header}>
-      <View style={{ flex: 1 }}><Text style={s.hello}>{greeting()}</Text></View>
+      <View style={{ flex: 1 }}><Text style={s.hello} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{greeting()}</Text></View>
       {week.length ? <PopIn key={streak}><PressScale accessibilityRole="button" accessibilityLabel={`${streak}-day streak`} scaleTo={0.94} onPress={() => router.push('/schedule')} style={[s.streakPill, streak > 0 && s.streakPillOn]}>
         <Icon name={streak ? 'flame' : 'flame-outline'} size={18} color={FLAME} />
         <Text style={s.streakText}>{streak}-day streak</Text>
       </PressScale></PopIn> : null}
+      <RoundButton icon={isDark ? 'sunny-outline' : 'moon-outline'} label={isDark ? 'Light mode' : 'Dark mode'} onPress={toggleTheme} />
       <RoundButton icon="help-outline" label="How to use" onPress={() => router.push({ pathname: '/welcome', params: { replay: '1' } })} />
     </View>
 
@@ -183,6 +199,10 @@ export default function Home() {
     {error ? <Text style={s.error}>{error}</Text> : null}
 
     <SectionTitle title={todayTasks.length ? `Today · ${todayTasks.filter((task) => task.done).length}/${todayTasks.length}` : 'Today'} action={todayTasks.length ? 'Schedule' : undefined} onAction={() => router.push('/schedule')} />
+    {todayTasks.length ? <View style={s.progressRow}>
+      <View style={{ flex: 1 }}><Progress value={doneToday / todayTasks.length} /></View>
+      <Text style={[s.progressText, allDone && { color: theme.primary }]}>{allDone ? 'All done today' : `${doneToday} of ${todayTasks.length} done`}</Text>
+    </View> : null}
     {todayTasks.length ? <View style={s.taskCard}>{shownTasks.map((task, index) => <FadeIn key={`${task.planId}-${task.id}`} delay={160 + index * 60}><PressScale accessibilityRole="button" scaleTo={0.98} onPress={() => router.push({ pathname: '/care-plan', params: { id: task.planId } })} style={[s.task, index > 0 && s.taskDivider]}>
       <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: !!task.done }} accessibilityLabel={task.task} hitSlop={8} onPress={() => void toggleSlot(task.planId, task.id)}><PopIn key={task.done ? 'on' : 'off'}><View style={[s.check, task.done && s.checkOn]}>{task.done ? <Icon name="checkmark" size={14} color="#fff" /> : null}</View></PopIn></Pressable>
       <Text style={s.taskTime}>{formatTime(task.time)}</Text>
@@ -190,7 +210,9 @@ export default function Home() {
       {isKeySlot(task) ? <Icon name="star" size={14} color={FLAME} /> : null}
     </PressScale></FadeIn>)}
       {todayTasks.length > shownTasks.length ? <Pressable accessibilityRole="button" onPress={() => router.push('/schedule')} style={[s.task, s.taskDivider, { justifyContent: 'center' }]}><Text style={s.more}>+{todayTasks.length - shownTasks.length} more</Text></Pressable> : null}
-    </View> : <View style={s.empty}><Icon name="sunny-outline" size={24} color={theme.sage} /><Text style={s.emptyText}>Nothing to do today.</Text></View>}
+    </View> : <Pressable accessibilityRole="button" onPress={() => router.push(nextTask ? '/schedule' : '/scan')} style={s.empty}><Icon name="sunny-outline" size={24} color={theme.sage} /><Text style={s.emptyText}>{nextTask
+      ? `Nothing to do today. Next: ${new Date(`${nextTask.date}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} ${formatTime(nextTask.time)}, ${nextTask.task} (${nextTask.plant})`
+      : data.plants.length ? 'Nothing to do today.' : 'Nothing to do today. Scan a leaf to start a care plan.'}</Text></Pressable>}
 
     <SectionTitle title="My Plants" action={data.plants.length ? 'View All' : undefined} onAction={() => router.navigate('/plants')} />
     {data.plants.length > 3 ? <View style={s.search}>
@@ -213,10 +235,12 @@ export default function Home() {
       })}
     </ScrollView> : <Pressable accessibilityRole="button" onPress={() => router.push('/scan')} style={s.empty}><Icon name="add-circle-outline" size={26} color={theme.sage} /><Text style={s.emptyText}>{q ? 'No match.' : 'Scan a leaf to add a plant.'}</Text></Pressable>}
 
+    <Dialog visible={celebrate} onClose={() => setCelebrate(false)} icon="trophy" title="All done for today!" message={`You finished all ${todayTasks.length} care ${todayTasks.length === 1 ? 'step' : 'steps'}. Your plants thank you.${streak > 1 ? ` That is a ${streak}-day streak.` : ''}`}
+      actions={[{ label: 'Nice!', onPress: () => setCelebrate(false) }, { label: 'See schedule', kind: 'plain', onPress: () => { setCelebrate(false); router.push('/schedule'); } }]} />
   </Page>;
 }
 
-const s = StyleSheet.create({
+const s = themed(() => StyleSheet.create({
   hint: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: -2, marginBottom: 12, paddingVertical: 8, borderRadius: 14, backgroundColor: theme.primarySoft },
   hintText: { fontFamily: font.semibold, fontSize: type.body, color: theme.primary },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 2, marginBottom: 10 },
@@ -233,7 +257,7 @@ const s = StyleSheet.create({
   checkOn: { backgroundColor: theme.primary, borderColor: theme.primary },
   done: { color: theme.muted, textDecorationLine: 'line-through' },
   streakPill: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 36, paddingHorizontal: 12, borderRadius: 18, backgroundColor: theme.surface, ...shadow },
-  streakPillOn: { backgroundColor: '#FBEBD9' },
+  streakPillOn: { backgroundColor: isDark ? '#3A2A1A' : '#FBEBD9' },
   streakText: { fontFamily: font.semibold, fontSize: type.small, color: theme.text },
   streakCard: { backgroundColor: theme.surface, borderRadius: 16, paddingVertical: 10, paddingHorizontal: 12, marginBottom: 12, ...shadow },
   search: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: theme.surface, borderRadius: 16, paddingHorizontal: 12, minHeight: 42, marginBottom: 14, ...shadow },
@@ -245,6 +269,8 @@ const s = StyleSheet.create({
   plantName: { fontFamily: font.semibold, color: theme.text, fontSize: type.body },
   plantMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginTop: 4 },
   plantCrop: { color: theme.muted, fontFamily: font.regular, fontSize: type.small, flexShrink: 1 },
+  progressRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
+  progressText: { fontFamily: font.semibold, fontSize: type.small, color: theme.muted },
   taskCard: { backgroundColor: theme.surface, borderRadius: 16, paddingHorizontal: 12, marginBottom: 8, ...shadow },
   task: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
   taskDivider: { borderTopWidth: 1, borderTopColor: theme.border },
@@ -254,4 +280,4 @@ const s = StyleSheet.create({
   taskPlant: { color: theme.muted, fontFamily: font.regular, fontSize: type.small, marginTop: 2 },
   empty: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 20, borderWidth: 1, borderStyle: 'dashed', borderColor: theme.border, marginBottom: 16 },
   emptyText: { flex: 1, color: theme.muted, fontFamily: font.regular, fontSize: type.small },
-});
+}));

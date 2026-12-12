@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Banner, Button, Icon, Page, goBack, type IconName } from '../components/Ui';
-import { font, shadow, theme, type } from '../theme';
+import { font, shadow, theme, type, themed } from '../theme';
 import PersistedPhoto from '../components/PersistedPhoto';
 import PlantGrowthLoader from '../components/PlantGrowthLoader';
 import { ApiError, apiMode } from '../services/api/client';
@@ -11,6 +11,7 @@ import { uid } from '../services/plants/resolve';
 import { choosePhoto } from '../services/storage/photos';
 import { useLocalStore } from '../services/storage/LocalStore';
 import type { Diagnosis } from '../types/models';
+import { useThemeVersion } from '../useThemeVersion';
 
 /** Three steps to a photo the model can read, in the order you do them. */
 const tips: { icon: IconName; label: string; hint: string }[] = [
@@ -20,6 +21,7 @@ const tips: { icon: IconName; label: string; hint: string }[] = [
 ];
 
 export default function Scan() {
+  useThemeVersion();
   return apiMode === 'live' ? <LiveScan /> : <DemoScan />;
 }
 
@@ -102,7 +104,7 @@ function DemoScan() {
   </Page>;
 }
 
-const s = StyleSheet.create({
+const s = themed(() => StyleSheet.create({
   tips: { gap: 8, marginBottom: 16 },
   tip: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 16, backgroundColor: theme.surface, ...shadow },
   tipNum: { width: 24, height: 24, borderRadius: 12, backgroundColor: theme.primary, alignItems: 'center', justifyContent: 'center' },
@@ -110,4 +112,4 @@ const s = StyleSheet.create({
   tipIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: theme.primarySoft, alignItems: 'center', justifyContent: 'center' },
   tipText: { fontFamily: font.semibold, fontSize: type.body, color: theme.text },
   tipHint: { fontFamily: font.regular, fontSize: type.small, color: theme.muted, marginTop: 2 },
-});
+}));

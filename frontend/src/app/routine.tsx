@@ -1,17 +1,19 @@
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import { Banner, Button, Card, Choice, Icon, Page, ui, type IconName, Notice } from '../components/Ui';
-import { Dialog, Sheet, useToast } from '../components/Motion';
-import { goBack, goHome } from '../components/Ui';
+import { Sheet, useToast } from '../components/Motion';
+import { goHome } from '../components/Ui';
 import { useLocalStore } from '../services/storage/LocalStore';
 import { syncSlotReminders } from '../services/reminders/local';
 import { PLANNER_SOURCE, defaultRoutine, formatTime, generateSchedule, routinePresets, tasksFromMarkdown } from '../services/routine/schedule';
 import type { Routine, ScheduleSlot } from '../types/models';
-import { font, theme, type, lineHeight } from '../theme';
+import { font, isDark, theme, type, lineHeight, themed } from '../theme';
 import { isKeySlot } from '../services/routine/streak';
 import { FLAME } from '../components/Streak';
+import { plural } from '../utils/dates';
 import TimePicker from '../components/TimePicker';
+import { useThemeVersion } from '../useThemeVersion';
 
 const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const isoOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -19,6 +21,13 @@ const shiftIso = (iso: string, days: number) => { const d = new Date(`${iso}T00:
 const dayLabel = (iso: string) => { const d = new Date(`${iso}T00:00:00`); return `${dayNames[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}`; };
 const weekOrder = [1, 2, 3, 4, 5, 6, 0];
 const sameRoutine = (a: Routine, b: Routine) => a.wake === b.wake && a.leave === b.leave && a.back === b.back && a.sleep === b.sleep && [...a.workDays].sort().join() === [...b.workDays].sort().join();
+/** One line per routine chip, shown under the chips so it is clear what each one does. */
+const presetInfo: Record<string, string> = {
+  Office: 'Office: out on weekdays, so steps go before you leave and after you get home.',
+  Early: 'Early: early starts six days a week, so steps go at dawn and mid-afternoon.',
+  Student: 'Student: class on weekdays, so steps go before class and after you get back.',
+  Home: 'Home: at home every day, so steps go in a cool morning or late-afternoon slot.',
+};
 const kindIcon: Record<ScheduleSlot['kind'], IconName> = { water: 'water-outline', treat: 'medkit-outline', prune: 'cut-outline', inspect: 'eye-outline', general: 'leaf-outline' };
 
 function TimeRow({ icon, label, value, onChange }: { icon: IconName; label: string; value: number; onChange: (v: number) => void }) {
@@ -38,8 +47,8 @@ function Stepper({ icon, value, onMinus, onPlus }: { icon: IconName; value: stri
 }
 
 export default function RoutinePlanner() {
-  const { planId, edit, fresh } = useLocalSearchParams<{ planId?: string; edit?: string; fresh?: string }>();
-  const [ready, setReady] = useState(false);
+  useThemeVersion();
+  const { planId, edit } = useLocalSearchParams<{ planId?: string; edit?: string; fresh?: string }>();
   const { data, update } = useLocalStore();
   const plan = data.plans.find((item) => item.id === planId);
   const plant = data.plants.find((item) => item.id === plan?.plantId);
@@ -70,21 +79,30 @@ export default function RoutinePlanner() {
   const toast = useToast();
   const pending = plan ? plan.tasks.filter((task) => !task.done).map((task) => task.text) : [];
   const tasks = pending.length ? pending : plan ? tasksFromMarkdown(plan.markdown) : [];
-  const set = (patch: Partial<Routine>) => { setRoutine((old) => ({ ...old, ...patch })); setSlots(null); };
+  const set = (patch: Partial<Routine>) => setRoutine((old) => ({ ...old, ...patch }));
   const toggleDay = (day: number) => set({ workDays: routine.workDays.includes(day) ? routine.workDays.filter((d) => d !== day) : [...routine.workDays, day] });
-  const generate = async () => {
-    if (!tasks.length) return setMessage('No tasks or guidance steps to schedule. Add tasks to the Care Plan first.');
-    setSlots(generateSchedule(tasks, routine, new Date())); setOpenId(''); setPreview(true);
-    try { await update((old) => ({ ...old, routine })); setMessage(''); } catch { setMessage('Schedule shown, but your routine could not be saved.'); }
-  };
-  const save = async () => {
-    if (!plan || !slots) return;
-    const kept = slots.filter((slot) => slot.task.trim()).map((slot) => ({ ...slot, task: slot.task.trim() }));
+  /** Saves the steps as this plan's schedule (with reminders when on), then goes to Home where today's steps show. */
+  const persist = async (list: ScheduleSlot[], next: Routine) => {
+    if (!plan) return;
+    const kept = list.filter((slot) => slot.task.trim()).map((slot) => ({ ...slot, task: slot.task.trim() }));
     let ids: string[] = []; let remindOn = remind; let blocked = false;
     try { ids = await syncSlotReminders(plant?.name ?? 'Your plant', kept, remind, plan.schedule?.notificationIds); } catch { remindOn = false; blocked = remind; }
-    try { await update((old) => ({ ...old, routine, plans: old.plans.map((item) => item.id === plan.id ? { ...item, schedule: { createdAt: new Date().toISOString(), source: PLANNER_SOURCE, slots: kept, remind: remindOn, notificationIds: ids } } : item) })); setPreview(false); toast(blocked ? 'Saved · notifications blocked' : remindOn ? 'Saved · reminders on' : 'Schedule saved', blocked ? 'notifications-off' : remindOn ? 'notifications' : 'checkmark-circle'); if (fresh === '1') setReady(true); else goBack(); }
-    catch { setMessage('Schedule was not saved.'); }
+    try {
+      await update((old) => ({ ...old, routine: next, plans: old.plans.map((item) => item.id === plan.id ? { ...item, schedule: { createdAt: new Date().toISOString(), source: PLANNER_SOURCE, slots: kept, remind: remindOn, notificationIds: ids } } : item) }));
+      setPreview(false); setAdding(false);
+      toast(blocked ? 'Schedule saved · notifications blocked' : remindOn ? 'Schedule saved · reminders on' : 'Schedule saved', blocked ? 'notifications-off' : remindOn ? 'notifications' : 'checkmark-circle');
+      goHome();
+    } catch { setMessage('Schedule was not saved.'); }
   };
+  /** Generate / Regenerate: a fresh week from the routine, saved straight away, then Home. */
+  const generate = async () => {
+    if (!tasks.length) return setMessage('No tasks or guidance steps to schedule. Add tasks to the Care Plan first.');
+    const made = generateSchedule(tasks, routine, new Date());
+    setSlots(made); setOpenId('');
+    await persist(made, routine);
+  };
+  const pickPreset = (preset: { label: string; routine: Routine }) => { setPresetLabel(preset.label); setRoutine(preset.routine); };
+  const save = async () => { if (slots) await persist(slots, routine); };
   const byDay = useMemo(() => {
     const groups: { date: string; items: ScheduleSlot[] }[] = [];
     [...(slots ?? [])].sort((a, b) => a.date.localeCompare(b.date) || a.time - b.time).forEach((slot) => { const g = groups.find((item) => item.date === slot.date); if (g) g.items.push(slot); else groups.push({ date: slot.date, items: [slot] }); });
@@ -92,10 +110,13 @@ export default function RoutinePlanner() {
   }, [slots]);
 
 const presetIcon: Record<string, IconName> = { Office: 'briefcase-outline', Early: 'alarm-outline', Student: 'school-outline', Home: 'home-outline' };
+  const presetSummary = selectedPreset && !presetChanged ? presetInfo[selectedPreset.label] ?? '' : 'Custom times: steps go in your free time around them.';
+  const outDays = weekOrder.filter((day) => routine.workDays.includes(day)).map((day) => dayNames[day]).join(', ');
 
   if (!plan) return <Page title="Recovery Schedule" back><Banner tone="error" text="Care Plan not found. Open this from a Care Plan." /><Button label="Home" icon="home-outline" onPress={goHome} /></Page>;
   return <Page title={plant?.name ?? 'Schedule'} back>
-    <View style={[ui.rowWrap, { flexWrap: 'nowrap', gap: 6 }]}>{presets.map((preset) => <Choice fill key={preset.label} label={preset.label} active={preset.label === presetLabel} icon={presetIcon[preset.label] ?? 'person-outline'} onPress={() => { setPresetLabel(preset.label); setRoutine(preset.routine); setSlots(null); }} />)}</View>
+    <View style={[ui.rowWrap, { flexWrap: 'nowrap', gap: 6 }]}>{presets.map((preset) => <Choice fill key={preset.label} label={preset.label} active={preset.label === presetLabel} icon={presetIcon[preset.label] ?? 'person-outline'} onPress={() => pickPreset(preset)} />)}</View>
+    <Text style={s.hint}>{presetSummary} Out {formatTime(routine.leave)} to {formatTime(routine.back)}{outDays ? ` on ${outDays}` : ' (no days out)'}, sleep {formatTime(routine.sleep)}.</Text>
     <Card>
       <TimeRow icon="sunny-outline" label="Wake" value={routine.wake} onChange={(wake) => set({ wake })} />
       <TimeRow icon="car-outline" label="Leave" value={routine.leave} onChange={(leave) => set({ leave })} />
@@ -104,10 +125,15 @@ const presetIcon: Record<string, IconName> = { Office: 'briefcase-outline', Earl
       <View style={s.days}><View style={s.daysIcon}><Icon name="briefcase-outline" size={16} color={theme.muted} /></View>{weekOrder.map((day) => { const on = routine.workDays.includes(day); return <Pressable key={day} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => toggleDay(day)} style={[s.day, on && s.dayOn]}><Text style={[s.dayText, on && { color: '#fff' }]}>{dayNames[day].slice(0, 2)}</Text></Pressable>; })}</View>
     </Card>
     {presetChanged ? <Button small outline label={`Save times to ${selectedPreset!.label}`} icon="bookmark-outline" onPress={() => void savePreset()} /> : null}
-    <Button label={slots ? 'Regenerate' : 'Generate'} icon="sparkles-outline" onPress={() => void generate()} />
+    {slots ? <View style={s.actions}>
+      <View style={{ flex: 1 }}><Button label="View" icon="calendar-outline" outline onPress={() => { setAdding(false); setPreview(true); }} /></View>
+      <View style={{ flex: 1 }}><Button label="Regenerate" icon="sparkles-outline" onPress={() => void generate()} /></View>
+    </View> : <Button label="Generate" icon="sparkles-outline" onPress={() => void generate()} />}
+    <Text style={s.hint}>{slots
+      ? `${plural(slots.length, 'step')} saved this week. View lets you edit them. Regenerate saves a new week from the times above and takes you Home.`
+      : 'Generate fits your care steps into your free time for the next 7 days, saves them and takes you Home, where today\'s steps show.'}</Text>
     <Notice message={message} onClear={() => setMessage('')} />
 
-    {slots && !preview ? <Button label="View" icon="calendar-outline" outline onPress={() => setPreview(true)} /> : null}
     <Sheet visible={preview && !!slots && !adding} onClose={() => setPreview(false)} title="Next steps">
       <Pressable accessibilityRole="switch" accessibilityState={{ checked: remind }} onPress={() => setRemind((v) => !v)} style={s.remindRow}>
         <Icon name={remind ? 'notifications' : 'notifications-off-outline'} size={18} color={remind ? theme.primary : theme.muted} />
@@ -142,11 +168,6 @@ const presetIcon: Record<string, IconName> = { Office: 'briefcase-outline', Earl
       <Button small outline label="Add step" icon="add" onPress={startAdd} />
       <Button label="Save" icon="checkmark" onPress={() => void save()} />
     </Sheet>
-    <Dialog visible={ready} onClose={() => router.replace({ pathname: '/care-plan', params: { id: plan.id } })} icon="sparkles" title="Plan ready" actions={[
-      { label: 'Open plan', onPress: () => router.replace({ pathname: '/care-plan', params: { id: plan.id } }) },
-      { label: 'Scan another', kind: 'plain', onPress: () => { goHome(); router.push('/scan'); } },
-      { label: 'Home', kind: 'plain', onPress: goHome },
-    ]} />
     <Sheet visible={adding} onClose={() => setAdding(false)} title="New step">
       <Text style={s.fieldLabel}>Day</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.dayPick}>{nextDays.map((iso) => { const d = new Date(`${iso}T00:00:00`); const on = draft.date === iso; return <Pressable key={iso} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={dayLabel(iso)} onPress={() => setDraft((v) => ({ ...v, date: iso }))} style={[s.dayChip, on && s.dayChipOn]}>
@@ -161,7 +182,7 @@ const presetIcon: Record<string, IconName> = { Office: 'briefcase-outline', Earl
     </Sheet>
   </Page>;
 }
-const s = StyleSheet.create({
+const s = themed(() => StyleSheet.create({
   timeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5 },
   timeIcon: { width: 30, height: 30, borderRadius: 10, backgroundColor: theme.primarySoft, alignItems: 'center', justifyContent: 'center' },
   timeLabel: { flex: 1, color: theme.text, fontSize: type.body, fontFamily: font.medium },
@@ -192,7 +213,7 @@ const s = StyleSheet.create({
   editor: { paddingBottom: 8, gap: 8 },
   editInput: { backgroundColor: theme.surface, borderRadius: 10, borderWidth: 1, borderColor: theme.border, paddingHorizontal: 10, paddingVertical: 8, fontFamily: font.regular, fontSize: type.body, color: theme.text, outlineWidth: 0 },
   keyBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, height: 34, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface },
-  keyBtnOn: { borderColor: FLAME, backgroundColor: '#FBEBD9' },
+  keyBtnOn: { borderColor: FLAME, backgroundColor: isDark ? '#3A2A1A' : '#FBEBD9' },
   keyText: { fontFamily: font.medium, fontSize: type.small, color: theme.text },
   editRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: theme.surface, borderRadius: 10, paddingHorizontal: 4, paddingVertical: 3 },
@@ -204,5 +225,7 @@ const s = StyleSheet.create({
   slotTimeText: { color: '#fff', fontFamily: font.semibold, fontSize: type.caption },
   slotIcon: { width: 26, height: 26, borderRadius: 8, backgroundColor: theme.primarySoft, alignItems: 'center', justifyContent: 'center' },
   slotTask: { color: theme.text, fontSize: type.body, fontFamily: font.medium, lineHeight: lineHeight(type.body) },
+  hint: { color: theme.muted, fontFamily: font.regular, fontSize: type.small, lineHeight: lineHeight(type.small), marginBottom: 12 },
+  actions: { flexDirection: 'row', gap: 8 },
   slotReason: { color: theme.muted, fontFamily: font.regular, fontSize: type.small, lineHeight: lineHeight(type.small), marginTop: 2 },
-});
+}));

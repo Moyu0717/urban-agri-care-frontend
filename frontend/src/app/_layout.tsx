@@ -8,7 +8,8 @@ import { PlusJakartaSans_700Bold } from '@expo-google-fonts/plus-jakarta-sans/70
 import { ToastProvider } from '../components/Motion';
 import { LocalStoreProvider, useLocalStore } from '../services/storage/LocalStore';
 import { useWelcomeSeen } from '../services/onboarding/welcome';
-import { font } from '../theme';
+import { font, isDark } from '../theme';
+import { useThemeVersion } from '../useThemeVersion';
 
 const tabScreens = ['index', 'schedule', 'plants', 'history', 'welcome'];
 
@@ -24,6 +25,7 @@ function Screens() {
 }
 
 export default function Layout() {
+  useThemeVersion();
   // One font family for the whole app. Bundled with the app, so it works offline and in Expo Go.
   const [loaded, failed] = useFonts({
     [font.regular]: PlusJakartaSans_400Regular,
@@ -32,5 +34,5 @@ export default function Layout() {
     [font.bold]: PlusJakartaSans_700Bold,
   });
   if (!loaded && !failed) return null;
-  return <LocalStoreProvider><ToastProvider><StatusBar style="dark" /><Screens /></ToastProvider></LocalStoreProvider>;
+  return <LocalStoreProvider><ToastProvider><StatusBar style={isDark ? 'light' : 'dark'} /><Screens /></ToastProvider></LocalStoreProvider>;
 }

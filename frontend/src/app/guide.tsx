@@ -9,9 +9,12 @@ import { fixtureMarkdown } from '../data/fixtures/guidance';
 import { getQuickTreatment } from '../services/api/guidance';
 import { guidanceMode } from '../services/api/client';
 import { cropIcon } from '../utils/crops';
+import { themed } from '../theme';
+import { useThemeVersion } from '../useThemeVersion';
 
 /** Disease Guide: every condition the model can detect, grouped by crop. Tap one to read its treatment. */
 export default function DiseaseGuide() {
+  useThemeVersion();
   const params = useLocalSearchParams<{ crop?: string }>();
   const crops = Object.keys(cropLabels);
   const [crop, setCrop] = useState(params.crop && cropLabels[params.crop] ? params.crop : 'All');
@@ -46,7 +49,7 @@ export default function DiseaseGuide() {
   </Page>;
 }
 
-const s = StyleSheet.create({
+const s = themed(() => StyleSheet.create({
   filters: { gap: 6, paddingBottom: 14, paddingRight: 8 },
   loading: { paddingVertical: 32, alignItems: 'center' },
-});
+}));

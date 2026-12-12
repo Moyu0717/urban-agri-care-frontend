@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { FadeIn } from './Motion';
 import { Icon } from './Ui';
 import type { Plant } from '../types/models';
-import { font, statusColors, theme, type } from '../theme';
+import { font, statusColors, theme, type, themed } from '../theme';
 
 /**
  * Pick an existing plant or name a new one in a single field.
@@ -40,7 +40,7 @@ export default function PlantPicker({ plants, name, selectedId, error, onChange 
   </View>;
 }
 
-const s = StyleSheet.create({
+const s = themed(() => StyleSheet.create({
   wrap: { marginBottom: 14, zIndex: 2 },
   field: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface, borderRadius: 14, paddingLeft: 12, paddingRight: 5, minHeight: 44 },
   fieldOpen: { borderColor: theme.primary },
@@ -54,4 +54,4 @@ const s = StyleSheet.create({
   itemName: { flex: 1, fontFamily: font.medium, fontSize: type.body, color: theme.text },
   itemCrop: { fontFamily: font.regular, fontSize: type.small, color: theme.muted },
   empty: { padding: 14, fontFamily: font.regular, fontSize: type.small, color: theme.muted },
-});
+}));

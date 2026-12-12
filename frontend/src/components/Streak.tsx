@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { PopIn } from './Motion';
 import { Icon } from './Ui';
 import type { ScheduleDay } from '../services/routine/streak';
-import { font, theme, type } from '../theme';
+import { font, theme, type, themed } from '../theme';
 
 export const FLAME = '#D9822B';
 
@@ -27,7 +27,7 @@ export function weekWindow(days: ScheduleDay[], today: string) {
   return days.filter((day) => day.date >= from).slice(0, 7);
 }
 
-const s = StyleSheet.create({
+const s = themed(() => StyleSheet.create({
   row: { gap: 8 },
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 4 },
@@ -35,4 +35,4 @@ const s = StyleSheet.create({
   flames: { flexDirection: 'row', justifyContent: 'space-around', gap: 4 },
   day: { alignItems: 'center', gap: 2, minWidth: 30 },
   label: { fontFamily: font.regular, fontSize: type.caption, color: theme.muted },
-});
+}));

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { font, theme, type } from '../theme';
+import { font, theme, type, themed } from '../theme';
 
 const RETRIES = 3;
 
@@ -18,8 +18,8 @@ export default function PersistedPhoto({ uri, height = 230, cover = false, squar
     : <Image key={attempt} source={{ uri }} resizeMode={cover ? 'cover' : 'contain'} resizeMethod="resize" style={[styles.image, { height }, square && { borderRadius: 0 }, dark && { backgroundColor: 'transparent', borderRadius: 0 }]} onError={onError} />;
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   image: { width: '100%', backgroundColor: theme.primarySoft, borderRadius: 16 },
   placeholder: { width: '100%', backgroundColor: theme.primarySoft, justifyContent: 'center', alignItems: 'center', padding: 8, borderRadius: 16, gap: 6 },
   text: { color: theme.muted, textAlign: 'center', fontFamily: font.regular, fontSize: type.small },
-});
+}));

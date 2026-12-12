@@ -4,10 +4,12 @@ import { PressScale } from '../components/Motion';
 import { Icon, Page } from '../components/Ui';
 import { cropLabels } from '../data/labels';
 import { cropIcon } from '../utils/crops';
-import { font, shadow, theme, type } from '../theme';
+import { font, shadow, theme, type, themed } from '../theme';
+import { useThemeVersion } from '../useThemeVersion';
 
 /** Supported Plants: the crops the scanner recognises. Tap one to see its diseases. */
 export default function SupportedPlants() {
+  useThemeVersion();
   const crops = Object.keys(cropLabels);
   return <Page title="Supported Plants" back>
     <View style={s.grid}>
@@ -23,11 +25,11 @@ export default function SupportedPlants() {
   </Page>;
 }
 
-const s = StyleSheet.create({
+const s = themed(() => StyleSheet.create({
   grid: { gap: 12 },
   row: { flexDirection: 'row', gap: 12 },
   card: { borderRadius: theme.radius, backgroundColor: theme.surface, padding: 14, ...shadow },
   icon: { height: 84, borderRadius: 14, backgroundColor: theme.primarySoft, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
   name: { fontFamily: font.semibold, fontSize: type.body, color: theme.text },
   count: { fontFamily: font.regular, fontSize: type.small, color: theme.muted, marginTop: 2 },
-});
+}));
