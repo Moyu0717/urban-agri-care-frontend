@@ -3,7 +3,7 @@ import { Platform, Pressable, StyleSheet, Text, View, type StyleProp, type TextS
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { Icon } from './Ui';
 import { formatTime } from '../services/routine/schedule';
-import { font, theme, type } from '../theme';
+import { font, theme, type, themed } from '../theme';
 
 const toDate = (minutes: number) => { const d = new Date(); d.setHours(Math.floor(minutes / 60) % 24, minutes % 60, 0, 0); return d; };
 const toMinutes = (d: Date) => d.getHours() * 60 + d.getMinutes();
@@ -36,9 +36,9 @@ export default function TimePicker({ value, onChange, label, textStyle }: { valu
   </View>;
 }
 
-const s = StyleSheet.create({
+const s = themed(() => StyleSheet.create({
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, height: 34, borderRadius: 10, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface },
   value: { fontFamily: font.semibold, fontSize: type.body, color: theme.primaryDark, minWidth: 44, textAlign: 'center' },
   webRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   webBtn: { width: 28, height: 28, borderRadius: 9, borderWidth: 1, borderColor: theme.border, alignItems: 'center', justifyContent: 'center' },
-});
+}));

@@ -4,10 +4,12 @@ import { Banner, Button, Card, goBack, Page, ui } from '../components/Ui';
 import { TERMS_CONTACT, TERMS_VERSION, hasConsent, termsSections } from '../data/terms';
 import { Dialog, useToast } from '../components/Motion';
 import { useLocalStore } from '../services/storage/LocalStore';
-import { font, theme, type, lineHeight } from '../theme';
+import { font, theme, type, lineHeight, themed } from '../theme';
 import { formatDate } from '../utils/dates';
+import { useThemeVersion } from '../useThemeVersion';
 
 export default function Terms() {
+  useThemeVersion();
   const { data, update } = useLocalStore();
   const [error, setError] = useState('');
   const [confirm, setConfirm] = useState(false);
@@ -42,8 +44,8 @@ export default function Terms() {
   </Page>;
 }
 
-const s = StyleSheet.create({
+const s = themed(() => StyleSheet.create({
   section: { marginTop: 16, paddingTop: 16, borderTopWidth: 1, borderColor: theme.border },
   body: { color: theme.text, fontFamily: font.regular, fontSize: type.body, lineHeight: lineHeight(type.body), marginTop: 6 },
   meta: { color: theme.muted, fontFamily: font.regular, fontSize: type.small, marginTop: 16 },
-});
+}));

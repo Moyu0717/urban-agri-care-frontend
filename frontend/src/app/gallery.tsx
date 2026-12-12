@@ -10,14 +10,16 @@ import { useLocalStore } from '../services/storage/LocalStore';
 import { allPhotos, deleteFileIfUnused, withoutPhoto, type PhotoItem } from '../services/storage/photoLibrary';
 import { effective } from '../services/feedback/corrections';
 import { displayCondition } from '../data/labels';
-import { font, theme, type, lineHeight } from '../theme';
+import { font, theme, type, lineHeight, themed } from '../theme';
 import { formatDateTime } from '../utils/dates';
+import { useThemeVersion } from '../useThemeVersion';
 
 /**
  * Gallery: every saved photo as a plain photo wall. History is the list of scan results; this screen is only
  * for looking at photos. Tapping one opens it full screen (swipe for the next), where it can be deleted.
  */
 export default function Gallery() {
+  useThemeVersion();
   const { data, update } = useLocalStore();
   const toast = useToast();
   const { width, height } = useWindowDimensions();
@@ -85,7 +87,7 @@ export default function Gallery() {
   </Page>;
 }
 
-const s = StyleSheet.create({
+const s = themed(() => StyleSheet.create({
   filters: { gap: 8, paddingBottom: 12 },
   count: { color: theme.muted, fontFamily: font.regular, fontSize: type.small, marginBottom: 10 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 2, borderRadius: 14, overflow: 'hidden' },
@@ -99,4 +101,4 @@ const s = StyleSheet.create({
   captionTitle: { color: '#fff', fontFamily: font.semibold, fontSize: type.body },
   captionText: { color: 'rgba(255,255,255,0.75)', fontFamily: font.regular, fontSize: type.small },
   captionLink: { color: '#B9D8B0', fontFamily: font.semibold, fontSize: type.small, marginTop: 6 },
-});
+}));

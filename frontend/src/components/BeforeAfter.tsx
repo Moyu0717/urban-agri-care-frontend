@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import PersistedPhoto from './PersistedPhoto';
 import { Icon, LeafArt } from './Ui';
-import { font, theme, type } from '../theme';
+import { font, isDark, theme, type, themed } from '../theme';
 import { formatDate } from '../utils/dates';
 
 type Shot = { uri: string; createdAt: string };
@@ -83,7 +83,7 @@ export default function BeforeAfter({ before, now, height = 240, exporting = fal
   </View>;
 }
 
-const s = StyleSheet.create({
+const s = themed(() => StyleSheet.create({
   toolbar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 10 },
   toggle: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface },
   toggleOn: { backgroundColor: theme.primary, borderColor: theme.primary },
@@ -91,7 +91,7 @@ const s = StyleSheet.create({
   modeHint: { color: theme.muted, fontFamily: font.regular, fontSize: type.small, flex: 1 },
   box: { borderRadius: 20, backgroundColor: theme.primarySoft, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   badges: { position: 'absolute', top: 10, left: 10, right: 10, flexDirection: 'row' },
-  badge: { backgroundColor: 'rgba(255,253,247,0.92)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  badge: { backgroundColor: isDark ? 'rgba(26,33,26,0.92)' : 'rgba(255,253,247,0.92)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   badgeText: { color: theme.primary, fontFamily: font.bold, fontSize: type.small },
   sliderRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12 },
   track: { flex: 1, height: 28, justifyContent: 'center' },
@@ -103,4 +103,4 @@ const s = StyleSheet.create({
   sideCol: { flex: 1, minWidth: 0 },
   sideLabel: { fontFamily: font.bold, color: theme.text, marginTop: 8, fontSize: type.small },
   sideDate: { color: theme.muted, fontFamily: font.regular, fontSize: type.caption, marginTop: 1 },
-});
+}));

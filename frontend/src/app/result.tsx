@@ -185,21 +185,24 @@ import { Animated, Pressable, StyleSheet, Switch, Text, View } from 'react-nativ
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import GuidanceMarkdown from '../components/GuidanceMarkdown';
 import PlantGrowthLoader from '../components/PlantGrowthLoader';
-import { Banner, Button, Card, Choice, Icon, Info, LeafArt, Page, Pill, RoundButton, ui, goHome, type IconName } from '../components/Ui';
+import { Banner, Button, Card, Choice, Icon, Info, LeafArt, Page, Pill, RoundButton, ui, goBack, goHome, type IconName } from '../components/Ui';
 import { cropLabels, displayCondition, labelsFor, type LabelOption } from '../data/labels';
 import { hasConsent } from '../data/terms';
 import { applyCorrection, effective } from '../services/feedback/corrections';
-import { PopIn, Sheet, useToast } from '../components/Motion';
+import { Dialog, PopIn, PressScale, Sheet, useToast } from '../components/Motion';
+import { useDeleteScan } from '../services/storage/useUndoableDelete';
 import { ApiError } from '../services/api/client';
 import { loadGuidance } from '../services/api/guidance';
 import { useLocalStore } from '../services/storage/LocalStore';
 import PlantPicker from '../components/PlantPicker';
 import { resolvePlant, uid } from '../services/plants/resolve';
 import type { CarePlan, GuidanceMode } from '../types/models';
-import { font, shadow, statusColors, statusTone, theme, type, lineHeight } from '../theme';
+import { font, shadow, statusColors, statusTone, theme, type, lineHeight, themed } from '../theme';
 import PersistedPhoto from '../components/PersistedPhoto';
+import { useThemeVersion } from '../useThemeVersion';
 
 export default function Result() {
+  useThemeVersion();
   const { id, view } = useLocalSearchParams<{ id: string; view?: string }>();
   return <ResultBody key={id} id={id} viewOnly={view === '1'} />;
 }
@@ -235,6 +238,8 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
   const [plantErr, setPlantErr] = useState('');
   const pickPlant = (value: string, pid: string) => { setPlantName(value); setPlantSel(pid); setPlantErr(''); };
   const toast = useToast();
+  const deleteScan = useDeleteScan();
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const [mode, setMode] = useState<GuidanceMode | null>(null);
   const [pending, setPending] = useState<Record<GuidanceMode, boolean>>({ quick: false, advanced: false });
   const [errors, setErrors] = useState<Partial<Record<GuidanceMode, string>>>({});
@@ -304,6 +309,7 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
       <View style={s.titleRow}>
         <Text style={[ui.serifTitle, { flex: 1 }]}>{displayCondition(diagnosis.condition)}</Text>
         <Pressable accessibilityRole="button" onPress={openFix} hitSlop={8} style={s.fixBtn}><Icon name='create-outline' size={15} color={theme.muted} /><Text style={s.fixText}>{diagnosis.correction ? 'Change' : 'Not right?'}</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Delete diagnosis" onPress={() => setConfirmRemove(true)} hitSlop={8} style={s.fixBtn}><Icon name="trash-outline" size={15} color={theme.danger} /></Pressable>
       </View>
       <View style={{ height: 14 }} />
       <View style={s.facts}>{facts.map((fact) => <View key={fact.label} style={s.fact}><View style={[s.factIcon, { backgroundColor: tone.soft }]}><Icon name={fact.icon} size={17} color={tone.main} /></View><Text style={[s.factValue, fact.label === 'Status' && { color: tone.main }]} numberOfLines={1}>{fact.value}</Text><Text style={s.factLabel} numberOfLines={2}>{fact.label}</Text></View>)}</View>
@@ -312,7 +318,10 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
     <Sheet visible={guideOpen} onClose={() => setGuideOpen(false)} title={mode === 'advanced' ? 'Advanced care' : 'Quick care'}>
       {mode && pending[mode] ? <PlantGrowthLoader compact stepMs={380} label={mode === 'advanced' ? 'Preparing advanced guidance…' : 'Loading quick guidance…'} /> : null}
       {mode && errors[mode] ? <><Banner tone="error" text={errors[mode] ?? ''} /><Button label="Try Again" icon="refresh" onPress={() => void choose(mode, true)} /></> : null}
-      {mode && guidance && !pending[mode] && !errors[mode] ? <><GuidanceMarkdown markdown={guidance.markdown} /><View style={{ height: 12 }} /><PlantPicker plants={data.plants} name={plantName} selectedId={plantSel} error={plantErr} onChange={pickPlant} /><Button label="Start Care Plan" icon="clipboard-outline" color={tone.main} onPress={() => void startPlan()} /></> : null}
+      {mode && guidance && !pending[mode] && !errors[mode] ? <><View style={[s.guideHead, { backgroundColor: tone.soft }]}>
+        <View style={[s.guideHeadIcon, { backgroundColor: tone.main }]}><Icon name={mode === 'advanced' ? 'sparkles' : 'flash'} size={18} color="#fff" /></View>
+        <View style={{ flex: 1 }}><Text style={s.guideHeadTitle}>{displayCondition(diagnosis.condition)} · {diagnosis.crop}</Text><Text style={s.guideHeadSub} numberOfLines={1}>{mode === 'advanced' ? 'AI care plan' : 'Treatment steps'}{guidance.source ? ` · ${guidance.source}` : ''}</Text></View>
+      </View><GuidanceMarkdown markdown={guidance.markdown} /><View style={{ height: 12 }} /><PlantPicker plants={data.plants} name={plantName} selectedId={plantSel} error={plantErr} onChange={pickPlant} /><Button label="Start Care Plan" icon="clipboard-outline" color={tone.main} onPress={() => void startPlan()} /></> : null}
     </Sheet>
     <Sheet visible={fixing} onClose={() => setFixing(false)} title="What is it?">
       <Text style={[ui.label, s.fixHeading]}>Plant</Text>
@@ -334,23 +343,41 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
         : linked ? <Button label={linked.name} icon="leaf" outline onPress={() => router.push({ pathname: '/journal', params: { plantId: linked.id } })} /> : null}
     </> : diagnosis.status !== 'Healthy' ? <>
       {diagnosis.status === 'Uncertain' ? <Card style={{ backgroundColor: tone.soft }}><Info>Confidence is below 60%, so you can still check care guidance or scan a clearer leaf photo.</Info></Card> : null}
-      {(['quick', 'advanced'] as const).map((option) => <Pressable key={option} accessibilityRole="button" accessibilityState={{ selected: mode === option }} onPress={() => void choose(option)} style={[s.option, mode === option && { borderColor: tone.main }]}>
-        <View style={[s.optionIcon, { backgroundColor: mode === option ? tone.main : tone.soft }]}><Icon name={option === 'quick' ? 'flash-outline' : 'sparkles-outline'} size={18} color={mode === option ? '#fff' : tone.main} /></View>
-        <Text style={[s.optionTitle, { flex: 1 }]}>{option === 'quick' ? 'Quick care' : 'Advanced care'}</Text>
-        <Icon name={mode === option ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={mode === option ? tone.main : theme.border} />
-      </Pressable>)}
+      <Text style={[ui.label, s.careLabel]}>Get care guidance</Text>
+      <View style={s.optionRow}>{(['quick', 'advanced'] as const).map((option) => {
+        const on = mode === option;
+        const info = option === 'quick'
+          ? { icon: 'flash' as IconName, title: 'Quick care', hint: 'Short, proven treatment steps for this disease.', tags: ['Fast', 'Key steps'] }
+          : { icon: 'sparkles' as IconName, title: 'Advanced care', hint: 'A fuller plan written by AI for this leaf.', tags: ['AI', 'Detailed'] };
+        return <View key={option} style={{ flex: 1 }}><PressScale accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${info.title}. ${info.hint}`} scaleTo={0.97} onPress={() => void choose(option)} style={[s.option, on && { borderColor: tone.main, backgroundColor: tone.soft }]}>
+          <View style={s.optionTop}>
+            <View style={[s.optionIcon, { backgroundColor: on ? tone.main : tone.soft }]}><Icon name={info.icon} size={22} color={on ? '#fff' : tone.main} /></View>
+            <Icon name={on ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={on ? tone.main : theme.border} />
+          </View>
+          <Text style={s.optionTitle}>{info.title}</Text>
+          <Text style={s.optionHint}>{info.hint}</Text>
+          <View style={s.tagRow}>{info.tags.map((tag) => <Text key={tag} style={[s.tag, { color: tone.main, borderColor: tone.main }]}>{tag}</Text>)}</View>
+          <View style={s.optionGo}><Text style={[s.optionGoText, { color: tone.main }]}>{on ? 'Open steps' : 'Get steps'}</Text><Icon name="arrow-forward" size={14} color={tone.main} /></View>
+        </PressScale></View>;
+      })}</View>
     </> : <>
       <Card style={{ backgroundColor: tone.soft }}><Info>Looks healthy. Keep it up!</Info></Card>
       {linked ? <Button label={linked.name} icon="leaf" color={tone.main} onPress={() => router.push({ pathname: '/journal', params: { plantId: linked.id } })} /> : <Button label="Save to plant" icon="leaf-outline" color={tone.main} onPress={() => { setPlantErr(''); setSaveOpen(true); }} />}
     </>}
     {viewOnly ? null : <Button label="Scan again" icon="scan-outline" onPress={() => router.replace('/scan')} outline />}
+    <Dialog visible={confirmRemove} onClose={() => setConfirmRemove(false)} icon="trash-outline" color={theme.danger} title="Delete this diagnosis?"
+      message={`${diagnosis.crop} · ${displayCondition(diagnosis.condition)}. It is removed from History, the plant and the Gallery, together with the care plan and schedule steps made from it.`}
+      actions={[
+        { label: 'Delete', kind: 'danger', onPress: () => { const target = diagnosis; setConfirmRemove(false); goBack(); void deleteScan(target.id, target.photoUri).catch(() => toast('Could not delete', 'alert-circle')); } },
+        { label: 'Cancel', kind: 'plain', onPress: () => setConfirmRemove(false) },
+      ]} />
     <Sheet visible={saveOpen} onClose={() => setSaveOpen(false)} title="Save to plant">
       <PlantPicker plants={data.plants} name={plantName} selectedId={plantSel} error={plantErr} onChange={pickPlant} />
       <Button label="Save" icon="checkmark" color={tone.main} onPress={() => void saveToPlant()} />
     </Sheet>
   </Page>;
 }
-const s = StyleSheet.create({
+const s = themed(() => StyleSheet.create({
   hero: { height: 190, borderRadius: 24, overflow: 'hidden', backgroundColor: theme.surfaceAlt, alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
   heroPill: { position: 'absolute', top: 14, left: 14, right: 14, alignItems: 'center' },
   sheet: { backgroundColor: theme.surface, borderRadius: 22, padding: 16, marginBottom: 14, ...shadow },
@@ -363,8 +390,19 @@ const s = StyleSheet.create({
   factValue: { fontFamily: font.semibold, color: theme.text, fontSize: type.small },
   factLabel: { color: theme.muted, fontFamily: font.regular, fontSize: type.caption, textAlign: 'center' },
   small: { color: theme.muted, fontFamily: font.regular, fontSize: type.small, lineHeight: lineHeight(type.small) },
-  option: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, backgroundColor: theme.surface, borderColor: theme.surface, borderWidth: 1.5, borderRadius: theme.radius, marginBottom: 9, ...shadow },
-  optionIcon: { width: 36, height: 36, borderRadius: 11, backgroundColor: theme.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  careLabel: { marginBottom: 8, marginTop: 2 },
+  optionRow: { flexDirection: 'row', gap: 10, marginBottom: 10 },
+  option: { flex: 1, minHeight: 210, padding: 12, backgroundColor: theme.surface, borderColor: theme.surface, borderWidth: 1.5, borderRadius: theme.radius, ...shadow },
+  optionTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 },
+  optionIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: theme.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 8 },
+  tag: { fontFamily: font.medium, fontSize: type.caption, borderWidth: 1, borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2, overflow: 'hidden' },
+  optionGo: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 10 },
+  optionGoText: { fontFamily: font.semibold, fontSize: type.small },
+  guideHead: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 14, padding: 12, marginBottom: 10 },
+  guideHeadIcon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  guideHeadTitle: { fontFamily: font.bold, fontSize: type.body, color: theme.text },
+  guideHeadSub: { fontFamily: font.regular, fontSize: type.caption, color: theme.muted, marginTop: 1 },
   fixRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 18 },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   fixBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingTop: 6 },
@@ -375,5 +413,6 @@ const s = StyleSheet.create({
   shareRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingVertical: 10, marginBottom: 6, borderTopWidth: 1, borderColor: theme.border },
   termsLink: { color: theme.primary, fontFamily: font.semibold, fontSize: type.small, marginTop: 2, textDecorationLine: 'underline' },
   shareText: { color: theme.text, fontFamily: font.regular, fontSize: type.body },
-  optionTitle: { color: theme.text, fontSize: type.body, fontFamily: font.semibold },
-});
+  optionTitle: { color: theme.text, fontSize: type.title, fontFamily: font.bold },
+  optionHint: { color: theme.muted, fontSize: type.small, fontFamily: font.regular, lineHeight: lineHeight(type.small), marginTop: 2 },
+}));

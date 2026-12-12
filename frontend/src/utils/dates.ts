@@ -15,3 +15,5 @@ export const formatWhen = (value: string | number | Date) => {
   return formatDate(d);
 };
 export const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
+/** Greeting for the phone's local hour (0-23). Late night (midnight to 5 AM) is not "morning" yet. */
+export const greetingFor = (hour: number) => hour < 5 ? 'Still up?' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';

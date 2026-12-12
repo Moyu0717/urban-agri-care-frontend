@@ -10,8 +10,7 @@
 // import { cropIcon } from '../utils/crops';
 // import { effective } from '../services/feedback/corrections';
 // import { Dialog, useToast } from '../components/Motion';
-import { deleteFileIfUnused } from '../services/storage/photoLibrary';
-import { removeScan } from '../services/storage/planUpdates';
+import { useDeleteScan } from '../services/storage/useUndoableDelete';
 
 // type Filter = 'All' | Diagnosis['status'];
 // const filters: Filter[] = ['All', 'Unhealthy', 'Healthy', 'Uncertain'];
@@ -81,11 +80,12 @@ import { router } from 'expo-router';
 import { Icon, Info, Page } from '../components/Ui';
 import { useLocalStore } from '../services/storage/LocalStore';
 import type { Diagnosis } from '../types/models';
-import { font, shadow, statusColors, theme, type } from '../theme';
+import { font, shadow, statusColors, theme, type, themed } from '../theme';
 import { formatWhen } from '../utils/dates';
 import { displayCondition } from '../data/labels';
 import { effective } from '../services/feedback/corrections';
 import { Dialog, useToast } from '../components/Motion';
+import { useThemeVersion } from '../useThemeVersion';
 
 type Filter = 'All' | Diagnosis['status'];
 const filters: Filter[] = ['All', 'Unhealthy', 'Healthy', 'Uncertain'];
@@ -113,14 +113,16 @@ function ScanThumb({ diagnosis }: { diagnosis: Diagnosis }) {
 }
 
 export default function History() {
-  const { data, update } = useLocalStore();
+  useThemeVersion();
+  const { data } = useLocalStore();
   const toast = useToast();
+  const deleteScan = useDeleteScan();
   const [deleting, setDeleting] = useState<Diagnosis | null>(null);
   const remove = async () => {
     if (!deleting) return;
     const target = deleting; setDeleting(null);
     // The scan's photo leaves the Gallery with it; the file is freed once nothing else shows it.
-    try { await update((old) => removeScan(old, target.id)); deleteFileIfUnused(removeScan(data, target.id), target.photoUri); toast('Deleted', 'trash'); }
+    try { await deleteScan(target.id, target.photoUri); }
     catch { toast('Could not delete', 'alert-circle'); }
   };
   const [filter, setFilter] = useState<Filter>('All');
@@ -173,7 +175,7 @@ export default function History() {
             <Text style={s.cardSub} numberOfLines={1}>{displayCondition(diagnosis.condition)}</Text>
             <Text style={s.meta} numberOfLines={1}>{formatWhen(diagnosis.createdAt)}{plant ? ` · ${plant}` : ''}</Text>
           </View>
-          <Icon name="chevron-forward" size={18} color={theme.muted} />
+          <Pressable accessibilityRole="button" accessibilityLabel="Delete diagnosis" onPress={() => setDeleting(diagnosis)} hitSlop={8} style={s.trash}><Icon name="trash-outline" size={17} color={theme.danger} /></Pressable>
         </Pressable>
       );
     }) : <Info>{data.diagnoses.length ? 'No match.' : 'No saved diagnoses yet.'}</Info>}
@@ -184,7 +186,8 @@ export default function History() {
   </Page>;
 }
 
-const s = StyleSheet.create({
+const s = themed(() => StyleSheet.create({
+  trash: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.surfaceAlt },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: theme.surface, borderRadius: 14, paddingHorizontal: 12, minHeight: 42, marginBottom: 12, ...shadow },
   searchInput: { flex: 1, fontFamily: font.regular, fontSize: type.body, color: theme.text, paddingVertical: 8, outlineWidth: 0 },
   filters: { flexDirection: 'row', gap: 6, marginBottom: 12 },
@@ -201,4 +204,4 @@ const s = StyleSheet.create({
   badge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 },
   badgeText: { fontFamily: font.semibold, fontSize: type.caption },
   meta: { fontFamily: font.regular, fontSize: type.caption, color: theme.muted },
-});
+}));

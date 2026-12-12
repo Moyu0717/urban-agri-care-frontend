@@ -108,13 +108,16 @@ import PersistedPhoto from '../components/PersistedPhoto';
 import { useLocalStore } from '../services/storage/LocalStore';
 import { choosePhoto } from '../services/storage/photos';
 import type { JournalEntry } from '../types/models';
-import { font, shadow, theme, type, lineHeight } from '../theme';
+import { font, shadow, theme, type, lineHeight, themed } from '../theme';
 import { formatWhen, plural } from '../utils/dates';
 import { effective } from '../services/feedback/corrections';
 import { displayCondition } from '../data/labels';
 import { Dialog, Sheet, useToast } from '../components/Motion';
-import { syncSlotReminders } from '../services/reminders/local';
+import { cancelCheckIn, syncSlotReminders } from '../services/reminders/local';
 import { goHome } from '../components/Ui';
+import { removeJournalEntry, removePlantData } from '../services/storage/planUpdates';
+import { useDeleteScan, useUndoableDelete } from '../services/storage/useUndoableDelete';
+import { useThemeVersion } from '../useThemeVersion';
 
 type TimelineFilter = 'all' | 'diagnosis' | 'photo' | 'observation' | 'note';
 const FILTERS: { key: TimelineFilter; label: string; icon: IconName }[] = [
@@ -129,6 +132,7 @@ type TimelineItem = { id: string; kind: JournalEntry['kind'] | 'diagnosis'; crea
 const summary = (text: string) => text.replace(' (user observation, not a model conclusion)', '');
 
 export default function Journal() {
+  useThemeVersion();
   const { plantId: routePlantId } = useLocalSearchParams<{ plantId?: string }>();
   const { data, update, error: storeError } = useLocalStore();
   const [note, setNote] = useState('');
@@ -138,8 +142,11 @@ export default function Journal() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [openEntry, setOpenEntry] = useState<TimelineItem | null>(null);
+  const [deletingEntry, setDeletingEntry] = useState<TimelineItem | null>(null);
   const [filter, setFilter] = useState<TimelineFilter>('all');
   const toast = useToast();
+  const undoableDelete = useUndoableDelete();
+  const deleteScan = useDeleteScan();
   const plantId = routePlantId ?? '';
   const plant = data.plants.find((item) => item.id === plantId);
   const entries = data.journal.filter((item) => item.plantId === plantId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -169,12 +176,26 @@ export default function Journal() {
   const removePlant = async () => {
     if (!plant) return;
     const plans = data.plans.filter((item) => item.plantId === plant.id);
+    // Every schedule step and check-in of this plant goes with it, so its reminders stop too.
     await Promise.all(plans.map((item) => item.schedule?.notificationIds?.length ? syncSlotReminders(plant.name, [], false, item.schedule.notificationIds).catch(() => []) : Promise.resolve([])));
+    await Promise.all(plans.map((item) => cancelCheckIn(item.reminderId).catch(() => undefined)));
     try {
-      await update((old) => ({ ...old, plants: old.plants.filter((item) => item.id !== plant.id), plans: old.plans.filter((item) => item.plantId !== plant.id), journal: old.journal.filter((item) => item.plantId !== plant.id), diagnoses: old.diagnoses.map((item) => item.plantId === plant.id ? { ...item, plantId: undefined } : item) }));
+      await update((old) => removePlantData(old, plant.id));
       setConfirmDelete(false); toast(`${plant.name} deleted`, 'trash'); goHome(); router.push('/plants');
     } catch { setConfirmDelete(false); setMessage('Plant was not deleted.'); }
   };
+  /** Deletes one scan (with its guidance) or one journal entry; the plant and everything else stay. */
+  const removeEntry = async () => {
+    const target = deletingEntry;
+    if (!target) return;
+    setDeletingEntry(null);
+    try {
+      if (target.kind === 'diagnosis') await deleteScan(target.id, target.photoUri);
+      else await undoableDelete('Entry deleted', (old) => removeJournalEntry(old, target.id), { photos: [target.photoUri, ...(target.kind === 'observation' ? [] : target.photos ?? [])] });
+    } catch { setMessage('It was not deleted. Try again.'); }
+  };
+  /** Completed-task entries follow the care plan's checkboxes, so they are undone there instead. */
+  const canDelete = (item: TimelineItem) => item.kind !== 'task';
   const timeline: TimelineItem[] = [
     ...diagnoses.map((item) => ({ id: item.id, kind: 'diagnosis' as const, createdAt: item.createdAt, text: `Scan: ${displayCondition(item.condition)}`, photoUri: item.photoUri })),
     ...entries.filter((entry) => entry.kind !== 'task' || data.plans.some((plan) => plan.plantId === plantId && plan.tasks.some((task) => task.id === entry.taskId && task.done))),
@@ -224,7 +245,8 @@ export default function Journal() {
             {otherPlant(entry) ? <Text style={s.vs} numberOfLines={1}>vs {otherPlant(entry)}</Text> : null}
           </View>
           {(entry.photos?.length ? entry.photos.slice(0, 2) : entry.photoUri ? [entry.photoUri] : []).map((uri, i) => <View key={`${uri}-${i}`} style={s.tlThumb}><PersistedPhoto uri={uri} height={52} cover /></View>)}
-          <Icon name="chevron-forward" size={15} color={theme.muted} />
+          {canDelete(entry) ? <Pressable accessibilityRole="button" accessibilityLabel={entry.kind === 'diagnosis' ? 'Delete diagnosis' : 'Delete entry'} onPress={() => setDeletingEntry(entry)} hitSlop={8} style={s.tlDelete}><Icon name="trash-outline" size={16} color={theme.danger} /></Pressable>
+            : <Icon name="chevron-forward" size={15} color={theme.muted} />}
         </View>
       </Pressable>
     </View>) : <Info>No entries yet.</Info>}
@@ -235,16 +257,21 @@ export default function Journal() {
           : openEntry.photoUri ? <View style={{ marginTop: 12 }}><PersistedPhoto uri={openEntry.photoUri} height={280} /></View> : null}
         {openEntry.kind === 'observation' && openEntry.photos?.length ? <Button label="Share" icon="share-social-outline" outline onPress={() => { const id = openEntry.id; setOpenEntry(null); router.push({ pathname: '/share', params: { plantId, observationId: id } }); }} /> : null}
         {openEntry.kind === 'diagnosis' ? <Button label="Open Result" icon="document-text-outline" outline onPress={() => { const id = openEntry.id; setOpenEntry(null); router.push({ pathname: '/result', params: { id, view: '1' } }); }} /> : null}
+        {canDelete(openEntry) ? <Button label={openEntry.kind === 'diagnosis' ? 'Delete diagnosis' : 'Delete entry'} icon="trash-outline" outline color={theme.danger} onPress={() => { const item = openEntry; setOpenEntry(null); setDeletingEntry(item); }} /> : null}
       </> : null}
     </Sheet>
-    <Dialog visible={confirmDelete} onClose={() => setConfirmDelete(false)} icon="trash-outline" color={theme.danger} title={`Delete ${plant.name}?`} message="Its care plans, reminders and journal are removed. Scans stay in History." actions={[
+    <Dialog visible={!!deletingEntry} onClose={() => setDeletingEntry(null)} icon="trash-outline" color={theme.danger}
+      title={deletingEntry?.kind === 'diagnosis' ? 'Delete this diagnosis?' : 'Delete this entry?'}
+      message={deletingEntry?.kind === 'diagnosis' ? `${summary(deletingEntry.text)}. It is removed from this plant, History and the Gallery, with the care plan and schedule steps made from it. ${plant.name} stays.` : `${plant.name} and its other entries stay.`}
+      actions={[{ label: 'Delete', kind: 'danger', onPress: () => void removeEntry() }, { label: 'Cancel', kind: 'plain', onPress: () => setDeletingEntry(null) }]} />
+    <Dialog visible={confirmDelete} onClose={() => setConfirmDelete(false)} icon="trash-outline" color={theme.danger} title={`Delete ${plant.name}?`} message="Its care plans, schedule steps, reminders and journal are removed. Scans stay in History." actions={[
       { label: 'Delete', kind: 'danger', onPress: () => { setLeaving(true); void removePlant(); } },
       { label: 'Cancel', kind: 'plain', onPress: () => setConfirmDelete(false) },
     ]} />
     <Button small label="All photos" icon="images-outline" onPress={() => router.push('/gallery')} outline />
   </Page>;
 }
-const s = StyleSheet.create({
+const s = themed(() => StyleSheet.create({
   hero: { height: 190, borderRadius: 24, backgroundColor: theme.surfaceAlt, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', marginBottom: 14 },
   sheet: { backgroundColor: theme.surface, borderRadius: 22, padding: 16, marginBottom: 14, ...shadow },
   metaRow: { flexDirection: 'row', alignItems: 'center', columnGap: 16, rowGap: 6, flexWrap: 'wrap', marginTop: 10 },
@@ -263,9 +290,10 @@ const s = StyleSheet.create({
   filters: { gap: 8, paddingBottom: 12 },
   vs: { color: theme.muted, fontFamily: font.medium, fontSize: type.small, marginTop: 2 },
   tlBody: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  tlDelete: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.surfaceAlt },
   tlThumb: { width: 52, borderRadius: 10, overflow: 'hidden' },
   tlHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   pairRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
   pairLabel: { color: theme.muted, fontFamily: font.medium, fontSize: type.caption, textAlign: 'center', marginTop: 4 },
   detailText: { fontFamily: font.regular, fontSize: type.body, color: theme.text, lineHeight: lineHeight(type.body), marginBottom: 4 },
-});
+}));

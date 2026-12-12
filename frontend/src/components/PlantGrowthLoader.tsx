@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Animated, AppState, Easing, StyleSheet, View, type ViewStyle } from 'react-native';
-import { theme } from '../theme';
+import { theme, themed } from '../theme';
 
 /**
  * Minimal line-art loader. Each time it mounts it picks one of the app's crops at random
@@ -127,7 +127,7 @@ export default function PlantGrowthLoader({ active = true, label = 'Analyzing le
   </View>;
 }
 
-const s = StyleSheet.create({
+const s = themed(() => StyleSheet.create({
   box: { borderRadius: 28, backgroundColor: theme.surface, alignItems: 'center', paddingTop: 20, paddingBottom: 18, paddingHorizontal: 24, marginBottom: 18 },
   boxCompact: { paddingTop: 10, paddingBottom: 12, marginBottom: 12 },
   stageArea: { width: W, height: 150 },
@@ -144,4 +144,4 @@ const s = StyleSheet.create({
   dots: { flexDirection: 'row', gap: 7, height: 22, alignItems: 'flex-end', marginTop: 4 },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: theme.border },
   dotOn: { backgroundColor: theme.primary },
-});
+}));

@@ -7,13 +7,15 @@ import BeforeAfter from '../components/BeforeAfter';
 import { Banner, Button, Choice, Icon, Page, ui, Notice, goHome } from '../components/Ui';
 import { formatDateTime } from '../utils/dates';
 import { useLocalStore } from '../services/storage/LocalStore';
-import { font, shadow, theme, type, lineHeight } from '../theme';
+import { font, shadow, theme, type, lineHeight, themed } from '../theme';
 import { effective } from '../services/feedback/corrections';
 import { displayCondition } from '../data/labels';
+import { useThemeVersion } from '../useThemeVersion';
 
 const DAY = 86400000;
 
 export default function ShareCard() {
+  useThemeVersion();
   const { plantId, observationId } = useLocalSearchParams<{ plantId: string; observationId?: string }>();
   const { data } = useLocalStore();
   const [message, setMessage] = useState('');
@@ -97,7 +99,7 @@ export default function ShareCard() {
     {photos.length < 2 ? <Button label="Add a Journal Photo" icon="camera-outline" outline onPress={() => router.dismissTo({ pathname: '/journal', params: { plantId } })} /> : null}
   </Page>;
 }
-const s = StyleSheet.create({
+const s = themed(() => StyleSheet.create({
   picks: { gap: 8, paddingBottom: 14 },
   card: { backgroundColor: theme.surface, borderRadius: 28, padding: 20, marginBottom: 16, ...shadow },
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
@@ -109,4 +111,4 @@ const s = StyleSheet.create({
   quoteText: { flex: 1, color: theme.text, fontFamily: font.regular, fontSize: type.small, lineHeight: lineHeight(type.small) },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: 6, justifyContent: 'center', marginTop: 16 },
   brand: { color: theme.primary, fontFamily: font.bold, fontSize: type.small, letterSpacing: 1.5, textTransform: 'uppercase' },
-});
+}));

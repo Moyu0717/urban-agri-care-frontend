@@ -5,7 +5,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { FadeIn, PressScale } from '../components/Motion';
 import { Icon, type IconName } from '../components/Ui';
 import { markWelcomeSeen } from '../services/onboarding/welcome';
-import { font, shadow, theme, type } from '../theme';
+import { font, shadow, theme, type, themed } from '../theme';
+import { useThemeVersion } from '../useThemeVersion';
 
 /** Three picture steps that explain the whole app: scan, read the answer, look after the plant. */
 const steps: { icon: IconName; badge: IconName; title: string; text: string }[] = [
@@ -15,6 +16,7 @@ const steps: { icon: IconName; badge: IconName; title: string; text: string }[] 
 ];
 
 export default function Welcome() {
+  useThemeVersion();
   const { replay } = useLocalSearchParams<{ replay?: string }>();
   const [index, setIndex] = useState(0);
   const step = steps[index];
@@ -63,7 +65,7 @@ export default function Welcome() {
   </SafeAreaView>;
 }
 
-const s = StyleSheet.create({
+const s = themed(() => StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.background, paddingHorizontal: 24 },
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 8, minHeight: 40 },
   count: { fontFamily: font.medium, fontSize: type.small, color: theme.muted },
@@ -82,4 +84,4 @@ const s = StyleSheet.create({
   primaryText: { fontFamily: font.bold, fontSize: 18, color: '#fff' },
   secondary: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   secondaryText: { fontFamily: font.semibold, fontSize: type.body, color: theme.muted },
-});
+}));

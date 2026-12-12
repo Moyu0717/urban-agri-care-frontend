@@ -173,3 +173,98 @@ test('native upload body is a well-formed multipart file part', async () => {
   assert.deepEqual(body.slice(head.length, head.length + bytes.length), bytes);
   assert.equal(Buffer.from(body.slice(head.length + bytes.length)).toString('latin1'), '\r\n--B--\r\n');
 });
+
+test('greeting follows the local hour and late night is not "Good morning"', async () => {
+  const { greetingFor } = await import('../src/utils/dates');
+  assert.equal(greetingFor(2), 'Still up?');
+  assert.equal(greetingFor(4), 'Still up?');
+  assert.equal(greetingFor(5), 'Good morning');
+  assert.equal(greetingFor(11), 'Good morning');
+  assert.equal(greetingFor(12), 'Good afternoon');
+  assert.equal(greetingFor(18), 'Good evening');
+  assert.equal(greetingFor(23), 'Good evening');
+});
+
+test('clear all data removes plants, scans, plans, journal and photos but keeps routine and consent', async () => {
+  const { clearedData } = await import('../src/services/storage/cleared');
+  const old = { ...emptyData(), plants: [{ id: 'p', name: 'A', crop: 'Tomato', createdAt: '' }], journal: [{ id: 'j', plantId: 'p', kind: 'photo' as const, text: '', createdAt: '', photoUri: 'file:///x.jpg' }], routine: { wake: 1, leave: 2, back: 3, sleep: 4, workDays: [1] }, consent: { version: '1', acceptedAt: '' } };
+  const next = clearedData(old);
+  assert.deepEqual(next.plants, []); assert.deepEqual(next.journal, []); assert.deepEqual(next.diagnoses, []); assert.deepEqual(next.plans, []);
+  assert.deepEqual(next.routine, old.routine); assert.deepEqual(next.consent, old.consent);
+});
+
+test('deleting a plant removes its plans and schedule, and orphan plans are hidden', async () => {
+  const { removePlantData, livePlans, removeSlot, removeSchedule } = await import('../src/services/storage/planUpdates');
+  const slot = (id: string) => ({ id, date: '2026-12-12', time: 600, task: 'Water', reason: '', kind: 'water' as const });
+  const plan = (id: string, plantId: string) => ({ id, plantId, diagnosisId: 'd', guidanceId: 'g', source: '', markdown: '', tasks: [], createdAt: '', schedule: { createdAt: '', source: '', slots: [slot('a'), slot('b')] } });
+  const data = { ...emptyData(), plants: [{ id: 'p1', name: 'A', crop: 'Tomato', createdAt: '' }, { id: 'p2', name: 'B', crop: 'Rice', createdAt: '' }], plans: [plan('x', 'p1'), plan('y', 'p2'), plan('orphan', 'gone')] };
+  assert.deepEqual(livePlans(data).map((p) => p.id), ['x', 'y']);
+  const after = removePlantData(data, 'p1');
+  assert.deepEqual(after.plans.map((p) => p.id), ['y', 'orphan']);
+  assert.deepEqual(livePlans(after).map((p) => p.id), ['y']);
+  assert.deepEqual(removeSlot(data, 'x', 'a').plans[0].schedule?.slots.map((s) => s.id), ['b']);
+  assert.equal(removeSchedule(data, 'x').plans[0].schedule, undefined);
+});
+
+test('deleting a scan also deletes the care plan and schedule made from it', async () => {
+  const { removeScan } = await import('../src/services/storage/planUpdates');
+  const plan = (id: string, diagnosisId: string) => ({ id, plantId: 'p', diagnosisId, guidanceId: 'g', source: '', markdown: '', tasks: [], createdAt: '', schedule: { createdAt: '', source: '', slots: [{ id: 's', date: '2026-12-12', time: 600, task: 'Water', reason: '', kind: 'water' as const }] } });
+  const scan = (id: string) => ({ id, label: 'x', crop: 'Tomato', condition: 'Early blight', status: 'Unhealthy' as const, createdAt: '', isMock: true, plantId: 'p' });
+  const data = { ...emptyData(), diagnoses: [scan('d1'), scan('d2')], plans: [plan('x', 'd1'), plan('y', 'd2')] };
+  const after = removeScan(data, 'd1');
+  assert.deepEqual(after.diagnoses.map((d) => d.id), ['d2']);
+  assert.deepEqual(after.plans.map((p) => p.id), ['y']);
+});
+
+test('demo data is added next to real data and removed without touching it', async () => {
+  const { withDemoData, withoutDemoData, hasDemoData } = await import('../src/services/storage/demoData');
+  const real = { ...emptyData(), plants: [{ id: 'p1', name: 'Mine', crop: 'Tomato', createdAt: '' }] };
+  const withDemo = withDemoData(real, new Date('2026-12-13T08:00:00'));
+  assert.equal(hasDemoData(withDemo), true);
+  assert.equal(withDemo.plants.length, 4);
+  assert.ok(withDemo.plans.every((plan) => (plan.schedule?.slots.length ?? 0) > 0));
+  assert.equal(withDemoData(withDemo).plants.length, 4, 'adding twice does not duplicate');
+  assert.deepEqual(withoutDemoData(withDemo), { ...real });
+});
+
+test('a backup file round-trips and bad files are refused with a clear message', async () => {
+  const { backupJson, parseBackup, backupName } = await import('../src/services/storage/backupFormat');
+  const data = { ...emptyData(), plants: [{ id: 'p1', name: 'Mine', crop: 'Tomato', createdAt: '' }] };
+  assert.deepEqual(parseBackup(backupJson(data)).data, data);
+  assert.deepEqual(parseBackup(JSON.stringify(data)).data, data);
+  assert.throws(() => parseBackup('hello'), /not an Urban Agri-Care backup/);
+  assert.throws(() => parseBackup('{"data":{"schemaVersion":2}}'), /damaged or from another app/);
+  assert.match(backupName(new Date('2026-12-13T02:05:00')), /^urban-agri-care-backup-2026-12-13-020500\.json$/);
+});
+
+test('care guidance is split into an intro and sections of numbered steps', async () => {
+  const { parseGuidance } = await import('../src/components/guidanceSections');
+  const parts = parseGuidance('Early blight is a fungus.\n\n## Quick fixes\n- **Remove:** lower leaves.\n- Water at the base.\n\n## Prevention\n1. Mulch the soil.\nKeep checking weekly.');
+  assert.equal(parts.intro, 'Early blight is a fungus.');
+  assert.deepEqual(parts.sections.map((s) => s.title), ['Quick fixes', 'Prevention']);
+  assert.deepEqual(parts.sections[0].steps, [{ label: 'Remove', text: 'lower leaves.' }, { text: 'Water at the base.' }]);
+  assert.equal(parts.sections[1].text, 'Keep checking weekly.');
+  assert.equal(parseGuidance('Just one paragraph of advice.').sections.length, 0);
+});
+
+test('guidance cleans up AI Markdown: title, numbered headings, tables, notes and rules', async () => {
+  const { parseGuidance, splitStep } = await import('../src/components/guidanceSections');
+  const md = [
+    '**Urban Potato Early Blight – 3-Step Advanced Organic Treatment**', '---',
+    'Early blight spreads in *wet* weather.',
+    '### 1️⃣ Immediate Containment & Sanitation',
+    '- **Remove:** infected leaves.', '- *Note:* Use a fine-mist nozzle.', '- **Soil:** – add composted mulch.',
+    '### 2. Organic Fungicide & Microbial Boost', '1. Spray neem oil weekly.', '**Tip:** Spray in the evening.',
+    '---', '## Quick Reference (Mobile-Friendly)',
+    '| Step | What | When |', '|---|---|---|', '| 1 | **Prune** leaves | Day 1 |', '| 2 | Neem spray | Weekly |',
+  ].join('\n');
+  const parts = parseGuidance(md);
+  assert.equal(parts.title, 'Urban Potato Early Blight – 3-Step Advanced Organic Treatment');
+  assert.equal(parts.intro, 'Early blight spreads in wet weather.');
+  assert.deepEqual(parts.sections.map((s) => s.title), ['Immediate Containment & Sanitation', 'Organic Fungicide & Microbial Boost', 'Quick Reference (Mobile-Friendly)']);
+  assert.deepEqual(parts.sections[0].steps, [{ label: 'Remove', text: 'infected leaves.' }, { label: 'Note', text: 'Use a fine-mist nozzle.' }, { label: 'Soil', text: 'add composted mulch.' }]);
+  assert.equal(parts.sections[1].text, 'Tip: Spray in the evening.');
+  assert.deepEqual(parts.sections[2].tables, [{ headers: ['Step', 'What', 'When'], rows: [['1', 'Prune leaves', 'Day 1'], ['2', 'Neem spray', 'Weekly']] }]);
+  assert.ok(!JSON.stringify(parts).includes('**') && !JSON.stringify(parts).includes('|') && !JSON.stringify(parts).includes('---'));
+  assert.deepEqual(splitStep('Water at the base'), { text: 'Water at the base' });
+});

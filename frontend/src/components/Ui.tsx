@@ -5,7 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { router } from 'expo-router';
 import { FadeIn, PressScale, useToastMessage } from './Motion';
-import { font, shadow, statusColors, theme, type, lineHeight } from '../theme';
+import { font, shadow, statusColors, theme, type, lineHeight, themed } from '../theme';
 
 /** Ionicons name, or `mci:<name>` for a MaterialCommunityIcons glyph (used for crop shapes Ionicons lacks). */
 export type IconName = ComponentProps<typeof Ionicons>['name'] | `mci:${ComponentProps<typeof MaterialCommunityIcons>['name']}`;
@@ -184,16 +184,16 @@ export function Progress({ value }: { value: number }) {
   return <View style={s.track}><View style={[s.fill, { width: `${Math.max(0, Math.min(1, value)) * 100}%` }]} /></View>;
 }
 
-export const ui = StyleSheet.create({
+export const ui = themed(() => StyleSheet.create({
   serifTitle: { fontFamily: font.bold, letterSpacing: -0.3, fontSize: type.display, lineHeight: lineHeight(type.display), color: theme.text },
   serifMedium: { fontFamily: font.bold, letterSpacing: -0.3, fontSize: type.title, lineHeight: lineHeight(type.title), color: theme.text },
   italic: { color: theme.muted, fontFamily: font.regular, fontSize: type.body },
   label: { color: theme.muted, fontFamily: font.semibold, letterSpacing: 1, fontSize: type.caption, textTransform: 'uppercase' },
   rowWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
   chipRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 16 },
-});
+}));
 
-const s = StyleSheet.create({
+const s = themed(() => StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.background },
   content: { width: '100%', maxWidth: 540, alignSelf: 'center', paddingHorizontal: 18, paddingTop: 8, paddingBottom: 48 },
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, gap: 12 },
@@ -251,4 +251,4 @@ const s = StyleSheet.create({
   scanFab: { width: 62, height: 62, borderRadius: 31, backgroundColor: theme.primary, alignItems: 'center', justifyContent: 'center', marginTop: -22, marginBottom: 2, borderWidth: 5, borderColor: theme.surface, ...shadow, shadowOpacity: 0.25, elevation: 8 },
   tabLabel: { fontSize: type.caption, color: theme.muted, fontFamily: font.medium },
   tabLabelOn: { color: theme.primary, fontFamily: font.bold },
-});
+}));

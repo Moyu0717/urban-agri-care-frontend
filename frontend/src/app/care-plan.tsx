@@ -12,12 +12,14 @@ import { currentStreak, isKeySlot, scheduleDays } from '../services/routine/stre
 import StreakRow, { FLAME } from '../components/Streak';
 import { useToggleSlot } from '../services/routine/useToggleSlot';
 import type { CarePlan, Plant } from '../types/models';
-import { font, shadow, theme, type, lineHeight } from '../theme';
+import { font, shadow, theme, type, lineHeight, themed } from '../theme';
 import { formatDate, LOCALE } from '../utils/dates';
 import { effective } from '../services/feedback/corrections';
+import { useThemeVersion } from '../useThemeVersion';
 
 const uid = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 export default function CarePlanScreen() {
+  useThemeVersion();
   const { diagnosisId, guidanceId, id } = useLocalSearchParams<{ diagnosisId?: string; guidanceId?: string; id?: string }>();
   const { data, update, error: storeError } = useLocalStore();
   const guidance = data.guidance.find((item) => item.id === guidanceId);
@@ -107,7 +109,7 @@ export default function CarePlanScreen() {
     ]} /> : null}
   </Page>;
 }
-const s = StyleSheet.create({
+const s = themed(() => StyleSheet.create({
   bell: { width: 30, height: 30, borderRadius: 15, backgroundColor: theme.surface, alignItems: 'center', justifyContent: 'center' },
   bellOn: { backgroundColor: theme.primary },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
@@ -124,4 +126,4 @@ const s = StyleSheet.create({
   upTime: { color: theme.primary, fontFamily: font.semibold, fontSize: type.small, minWidth: 44 },
   upTask: { flex: 1, color: theme.text, fontFamily: font.regular, fontSize: type.body },
   guideToggle: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10, marginBottom: 6 },
-});
+}));

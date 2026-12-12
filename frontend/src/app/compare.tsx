@@ -6,12 +6,14 @@ import { Button, Card, Choice, Icon, Input, Page, Pill, SectionTitle, ui, Notice
 import PersistedPhoto from '../components/PersistedPhoto';
 import { useLocalStore } from '../services/storage/LocalStore';
 import type { JournalEntry } from '../types/models';
-import { font, shadow, theme, type, lineHeight } from '../theme';
+import { font, shadow, theme, type, lineHeight, themed } from '../theme';
 import { formatDateTime } from '../utils/dates';
 import { uid } from '../services/plants/resolve';
+import { useThemeVersion } from '../useThemeVersion';
 
 const choices = ['Fewer visible symptoms', 'About the same', 'More visible symptoms'] as const;
 export default function Compare() {
+  useThemeVersion();
   const { plantId } = useLocalSearchParams<{ plantId: string }>();
   const { data, update } = useLocalStore();
   const toast = useToast();
@@ -69,7 +71,7 @@ export default function Compare() {
     {plant ? <Button label="Share Progress Card" icon="share-social-outline" onPress={() => router.push({ pathname: '/share', params: { plantId } })} outline /> : null}
   </Page>;
 }
-const s = StyleSheet.create({
+const s = themed(() => StyleSheet.create({
   row: { flexDirection: 'row', gap: 10, marginBottom: 20 },
   column: { flex: 1, minWidth: 0, backgroundColor: theme.surface, padding: 8, borderRadius: 20, ...shadow },
   caption: { paddingHorizontal: 4, paddingTop: 10, gap: 6 },
@@ -83,4 +85,4 @@ const s = StyleSheet.create({
   tileText: { fontFamily: font.regular, fontSize: type.caption, color: theme.muted, marginTop: 3, paddingHorizontal: 2 },
   emptyRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   emptyText: { flex: 1, color: theme.text, fontFamily: font.regular, fontSize: type.body, lineHeight: lineHeight(type.body) },
-});
+}));

@@ -1,7 +1,7 @@
 import { createContext, useCallback, type ComponentProps, useContext, useEffect, useRef, useState, type PropsWithChildren, type ReactNode } from 'react';
 import { AccessibilityInfo, Animated, Dimensions, Easing, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, type PressableProps, type StyleProp, type ViewStyle, useWindowDimensions } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { font, shadow, theme, type, lineHeight } from '../theme';
+import { font, inkBackground, shadow, theme, type, lineHeight, themed } from '../theme';
 
 /**
  * Motion and popups built only on React Native's Animated + Modal, so they run in Expo Go.
@@ -49,19 +49,47 @@ export function PressScale({ style, children, scaleTo = 0.96, ...props }: Omit<P
   </Pressable>;
 }
 
+/**
+ * iPhones show one Modal at a time. A popup that opens while another is still closing (for example the
+ * "Plan ready" dialog right after the schedule sheet closes) never appears, and later popups on that
+ * screen stop opening too, so buttons look dead. Popups therefore wait until every closing popup is gone.
+ */
+let closingPopups = 0;
+const popupWaiters = new Set<() => void>();
+/** Extra time after a Modal is hidden for iOS to finish dismissing it natively before the next one opens. */
+const DISMISS_SETTLE_MS = Platform.OS === 'ios' ? 250 : 60;
+const releasePopup = () => setTimeout(() => {
+  closingPopups = Math.max(0, closingPopups - 1);
+  if (!closingPopups) [...popupWaiters].forEach((wake) => wake());
+}, DISMISS_SETTLE_MS);
+
 /** Keeps a popup mounted while its closing animation runs. */
 function usePresence(visible: boolean, reduced: boolean) {
   const [mounted, setMounted] = useState(visible);
+  const [, recheck] = useState(0);
   const [value] = useState(() => new Animated.Value(0));
-  if (visible && !mounted) setMounted(true);
+  const mustWait = visible && !mounted && closingPopups > 0;
+  if (visible && !mounted && !mustWait) setMounted(true);
+  useEffect(() => {
+    if (!mustWait) return;
+    const wake = () => recheck((n) => n + 1);
+    popupWaiters.add(wake);
+    if (!closingPopups) wake();
+    return () => { popupWaiters.delete(wake); };
+  }, [mustWait]);
   useEffect(() => {
     if (!mounted) return;
-    const anim = visible
-      ? Animated.spring(value, { toValue: 1, friction: 8, tension: 70, useNativeDriver: true })
-      : Animated.timing(value, { toValue: 0, duration: reduced ? 0 : 200, easing: Easing.in(Easing.quad), useNativeDriver: true });
-    if (reduced && visible) value.setValue(1);
-    anim.start(({ finished }) => { if (finished && !visible) setMounted(false); });
-    return () => anim.stop();
+    if (visible) {
+      if (reduced) value.setValue(1);
+      const anim = Animated.spring(value, { toValue: 1, friction: 8, tension: 70, useNativeDriver: true });
+      anim.start();
+      return () => anim.stop();
+    }
+    // Closing: other popups wait until this one has unmounted (or reopened).
+    closingPopups += 1;
+    const anim = Animated.timing(value, { toValue: 0, duration: reduced ? 0 : 200, easing: Easing.in(Easing.quad), useNativeDriver: true });
+    anim.start(({ finished }) => { if (finished) setMounted(false); });
+    return () => { anim.stop(); releasePopup(); };
   }, [visible, mounted, value, reduced]);
   return { mounted, value };
 }
@@ -88,9 +116,10 @@ export function Sheet({ visible, onClose, title, children }: PropsWithChildren<{
   const { mounted, value } = usePresence(visible, reduced);
   const keyboard = useKeyboardHeight();
   const { height: screenHeight } = useWindowDimensions();
-  if (!mounted) return null;
   const lift = keyboard > 0 ? { bottom: keyboard, maxHeight: Math.max(220, screenHeight - keyboard - 48), paddingBottom: 12 } : null;
-  return <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
+  // The Modal stays rendered and is hidden with `visible`, never removed while showing: on iOS a Modal that is
+  // removed while visible can leave an invisible layer over the screen that swallows every tap.
+  return <Modal transparent visible={mounted} animationType="none" onRequestClose={onClose} statusBarTranslucent>
     <Animated.View style={[s.backdrop, { opacity: value }]}><Pressable accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={onClose} /></Animated.View>
     <Animated.View style={[s.sheet, lift, { transform: [{ translateY: value.interpolate({ inputRange: [0, 1], outputRange: [500, 0] }) }] }]}>
       <View style={s.handle} />
@@ -104,16 +133,27 @@ export type DialogAction = { label: string; onPress: () => void; kind?: 'primary
 /** Centered popup for confirmations and celebrations. */
 export function Dialog({ visible, onClose, icon, color = theme.primary, title, message, actions }: { visible: boolean; onClose: () => void; icon?: ComponentProps<typeof Ionicons>['name']; color?: string; title: string; message?: string; actions: DialogAction[] }) {
   const reduced = useReducedMotion();
-  const { mounted, value } = usePresence(visible, reduced);
-  if (!mounted) return null;
-  return <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
-    <Animated.View style={[s.backdrop, { opacity: value }]}><Pressable accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={onClose} /></Animated.View>
+  // A tapped action runs only after the dialog has fully closed, so an action that opens another popup or
+  // leaves the screen never does it while this Modal is still on screen (iOS ignores or freezes on that).
+  const [after, setAfter] = useState<(() => void) | null>(null);
+  const { mounted, value } = usePresence(visible && !after, reduced);
+  if (!visible && after) setAfter(null);
+  useEffect(() => {
+    if (!after || mounted) return;
+    // If the action kept the dialog open (for example a delete that failed), show it again a moment later.
+    let reopen: ReturnType<typeof setTimeout> | undefined;
+    const timer = setTimeout(() => { after(); reopen = setTimeout(() => setAfter(null), 600); }, DISMISS_SETTLE_MS);
+    return () => { clearTimeout(timer); if (reopen) clearTimeout(reopen); };
+  }, [after, mounted]);
+  const leave = (action: () => void) => { if (!after) setAfter(() => action); };
+  return <Modal transparent visible={mounted} animationType="none" onRequestClose={() => leave(onClose)} statusBarTranslucent>
+    <Animated.View style={[s.backdrop, { opacity: value }]}><Pressable accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={() => leave(onClose)} /></Animated.View>
     <View style={s.center} pointerEvents="box-none">
       <Animated.View accessibilityViewIsModal style={[s.dialog, { opacity: value, transform: [{ scale: value.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] }) }] }]}>
         {icon ? <View style={[s.dialogIcon, { backgroundColor: color }]}><Ionicons name={icon} size={30} color="#fff" /></View> : null}
         <Text style={s.dialogTitle}>{title}</Text>
         {message ? <Text style={s.dialogText}>{message}</Text> : null}
-        <View style={s.dialogActions}>{actions.map((action) => <PressScale key={action.label} accessibilityRole="button" onPress={action.onPress} style={[s.dialogBtn, action.kind === 'plain' ? s.dialogBtnPlain : { backgroundColor: action.kind === 'danger' ? theme.danger : color }]}>
+        <View style={s.dialogActions}>{actions.map((action) => <PressScale key={action.label} accessibilityRole="button" onPress={() => leave(action.onPress)} style={[s.dialogBtn, action.kind === 'plain' ? s.dialogBtnPlain : { backgroundColor: action.kind === 'danger' ? theme.danger : color }]}>
           <Text style={[s.dialogBtnText, action.kind === 'plain' && { color: theme.text }]}>{action.label}</Text>
         </PressScale>)}</View>
       </Animated.View>
@@ -121,8 +161,10 @@ export function Dialog({ visible, onClose, icon, color = theme.primary, title, m
   </Modal>;
 }
 
-type Toast = { id: number; text: string; icon: ComponentProps<typeof Ionicons>['name'] };
-const ToastContext = createContext<(text: string, icon?: Toast['icon']) => void>(() => {});
+/** Optional button on a toast, such as Undo after a delete. A toast with an action stays a few seconds longer. */
+export type ToastAction = { label: string; onPress: () => void };
+type Toast = { id: number; text: string; icon: ComponentProps<typeof Ionicons>['name']; action?: ToastAction };
+const ToastContext = createContext<(text: string, icon?: Toast['icon'], action?: ToastAction) => void>(() => {});
 export const useToast = () => useContext(ToastContext);
 
 /** Small confirmation that drops in from the top and leaves by itself. */
@@ -130,19 +172,21 @@ export function ToastProvider({ children }: PropsWithChildren) {
   const [toast, setToast] = useState<Toast | null>(null);
   const [value] = useState(() => new Animated.Value(0));
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const show = useCallback((text: string, icon: Toast['icon'] = 'checkmark-circle') => {
+  const hide = useCallback(() => Animated.timing(value, { toValue: 0, duration: 220, useNativeDriver: true }).start(({ finished }) => { if (finished) setToast(null); }), [value]);
+  const show = useCallback((text: string, icon: Toast['icon'] = 'checkmark-circle', action?: ToastAction) => {
     if (timer.current) clearTimeout(timer.current);
-    setToast({ id: Date.now(), text, icon });
+    setToast({ id: Date.now(), text, icon, action });
     value.setValue(0);
     Animated.spring(value, { toValue: 1, friction: 7, tension: 80, useNativeDriver: true }).start();
-    timer.current = setTimeout(() => Animated.timing(value, { toValue: 0, duration: 220, useNativeDriver: true }).start(({ finished }) => { if (finished) setToast(null); }), 2200);
-  }, [value]);
+    timer.current = setTimeout(hide, action ? 5000 : 2200);
+  }, [value, hide]);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
   return <ToastContext.Provider value={show}>
     {children}
-    {toast ? <View pointerEvents="none" style={s.toastWrap}>
+    {toast ? <View pointerEvents="box-none" style={s.toastWrap}>
       <Animated.View accessibilityLiveRegion="polite" style={[s.toast, { opacity: value, transform: [{ translateY: value.interpolate({ inputRange: [0, 1], outputRange: [-40, 0] }) }, { scale: value.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }] }]}>
         <Ionicons name={toast.icon} size={18} color="#fff" /><Text style={s.toastText} numberOfLines={2}>{toast.text}</Text>
+        {toast.action ? <Pressable accessibilityRole="button" accessibilityLabel={toast.action.label} hitSlop={10} onPress={() => { const run = toast.action!.onPress; if (timer.current) clearTimeout(timer.current); hide(); run(); }} style={s.toastAction}><Text style={s.toastActionText}>{toast.action.label}</Text></Pressable> : null}
       </Animated.View>
     </View> : null}
   </ToastContext.Provider>;
@@ -163,7 +207,7 @@ export function useToastMessage(message: string, isOk: boolean, clear: () => voi
   }, [message, isOk, toast]);
 }
 
-const s = StyleSheet.create({
+const s = themed(() => StyleSheet.create({
   backdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(20,28,20,0.45)' },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '88%', backgroundColor: theme.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 20, paddingBottom: 28, ...shadow, elevation: 20 },
   handle: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: theme.border, marginTop: 10, marginBottom: 6 },
@@ -180,6 +224,8 @@ const s = StyleSheet.create({
   dialogBtnPlain: { backgroundColor: theme.surfaceAlt },
   dialogBtnText: { fontFamily: font.semibold, fontSize: type.body, color: '#fff' },
   toastWrap: { position: 'absolute', top: 54, left: 0, right: 0, alignItems: 'center', paddingHorizontal: 20 },
-  toast: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 420, backgroundColor: theme.primaryDark, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 999, ...shadow, shadowOpacity: 0.25, elevation: 12 },
+  toast: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 420, backgroundColor: inkBackground, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 999, ...shadow, shadowOpacity: 0.25, elevation: 12 },
+  toastAction: { marginLeft: 4, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.18)' },
+  toastActionText: { color: '#fff', fontFamily: font.semibold, fontSize: type.small },
   toastText: { flexShrink: 1, color: '#fff', fontFamily: font.medium, fontSize: type.small },
-});
+}));
