@@ -91,11 +91,12 @@
 //   emptyText: { flex: 1, color: theme.muted, fontFamily: font.regular, fontSize: type.small },
 // });
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
-import { Redirect, router } from 'expo-router';
+import { Redirect, router, useFocusEffect } from 'expo-router';
+import { listBackups } from '../services/storage/backup';
 import PersistedPhoto from '../components/PersistedPhoto';
-import { Dialog, FadeIn, PopIn, PressScale, useReducedMotion, useToast } from '../components/Motion';
+import { Dialog, FadeIn, PopIn, PressScale, useReducedMotion } from '../components/Motion';
 import { Icon, Page, Progress, RoundButton, SectionTitle, type IconName } from '../components/Ui';
 import { useWelcomeSeen } from '../services/onboarding/welcome';
 import { useLocalStore } from '../services/storage/LocalStore';
@@ -106,7 +107,7 @@ import { useToggleSlot } from '../services/routine/useToggleSlot';
 import { cropIcon } from '../utils/crops';
 import { greetingFor } from '../utils/dates';
 import { livePlans } from '../services/storage/planUpdates';
-import { font, isDark, setThemePref, shadow, theme, type, statusColors, themed } from '../theme';
+import { font, isDark, shadow, theme, type, statusColors, themed } from '../theme';
 import { effective } from '../services/feedback/corrections';
 import { useThemeVersion } from '../useThemeVersion';
 
@@ -167,8 +168,10 @@ export default function Home() {
   const [celebrate, setCelebrate] = useState(false);
   const [lastDone, setLastDone] = useState(allDone);
   if (allDone !== lastDone) { setLastDone(allDone); if (allDone) setCelebrate(true); }
-  const toast = useToast();
-  const toggleTheme = () => { setThemePref(isDark ? 'light' : 'dark'); toast(isDark ? 'Dark mode on' : 'Light mode on', isDark ? 'moon' : 'sunny'); };
+  // A small "!" on the settings gear while the user has saved something but never made a backup.
+  const [hasBackup, setHasBackup] = useState<boolean | null>(null);
+  useFocusEffect(useCallback(() => { listBackups().then((list) => setHasBackup(list.length > 0)).catch(() => undefined); }, []));
+  const noBackup = hasBackup === false && data.plants.length + data.diagnoses.length > 0;
 
   const welcomeSeen = useWelcomeSeen();
   if (welcomeSeen === false) return <Redirect href="/welcome" />;
@@ -180,8 +183,10 @@ export default function Home() {
         <Icon name={streak ? 'flame' : 'flame-outline'} size={18} color={FLAME} />
         <Text style={s.streakText}>{streak}-day streak</Text>
       </PressScale></PopIn> : null}
-      <RoundButton icon={isDark ? 'sunny-outline' : 'moon-outline'} label={isDark ? 'Light mode' : 'Dark mode'} onPress={toggleTheme} />
-      <RoundButton icon="help-outline" label="How to use" onPress={() => router.push({ pathname: '/welcome', params: { replay: '1' } })} />
+      <View>
+        <RoundButton icon="settings-outline" label={noBackup ? 'Settings, no backup yet' : 'Settings'} onPress={() => router.push('/settings')} />
+        {noBackup ? <View pointerEvents="none" style={s.badge}><Text style={s.badgeText}>!</Text></View> : null}
+      </View>
     </View>
 
     <FadeIn><PressScale accessibilityRole="button" accessibilityLabel="Check Plant Health" scaleTo={0.97} onPress={() => router.push('/scan')} style={s.scanCard}>
@@ -190,6 +195,9 @@ export default function Home() {
       <Icon name="arrow-forward" size={20} color="#fff" />
     </PressScale></FadeIn>
     {data.diagnoses.length === 0 ? <StartHint /> : null}
+    <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/welcome', params: { replay: '1' } })} hitSlop={6} style={s.guide}>
+      <Icon name="help-circle-outline" size={14} color={theme.muted} /><Text style={s.guideText}>How it works</Text>
+    </Pressable>
     <View style={s.features}>
       {features.map((item, index) => <FadeIn key={item.path} delay={60 + index * 50} style={{ flex: 1 }}><PressScale accessibilityRole="button" accessibilityLabel={item.label} scaleTo={0.95} onPress={() => router.push(item.path)} style={s.feature}>
         <View style={s.featureIcon}><Icon name={item.icon} size={22} /></View>
@@ -270,6 +278,10 @@ const s = themed(() => StyleSheet.create({
   plantName: { fontFamily: font.semibold, color: theme.text, fontSize: type.body },
   plantMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginTop: 4 },
   plantCrop: { color: theme.muted, fontFamily: font.regular, fontSize: type.small, flexShrink: 1 },
+  badge: { position: 'absolute', top: -3, right: -3, width: 16, height: 16, borderRadius: 8, backgroundColor: theme.warning, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: theme.background },
+  badgeText: { color: '#fff', fontFamily: font.bold, fontSize: 9, lineHeight: 11 },
+  guide: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', alignSelf: 'center', gap: 4, marginTop: -4, marginBottom: 10, paddingVertical: 2 },
+  guideText: { color: theme.muted, fontFamily: font.medium, fontSize: type.small },
   progressRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
   progressText: { fontFamily: font.semibold, fontSize: type.small, color: theme.muted },
   taskCard: { backgroundColor: theme.surface, borderRadius: 16, paddingHorizontal: 12, marginBottom: 8, ...shadow },
