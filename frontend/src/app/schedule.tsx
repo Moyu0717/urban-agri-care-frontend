@@ -140,7 +140,8 @@ function SlotThumb({ photoUri, kind }: { photoUri?: string; kind: Item['kind'] }
 }
 
 export default function Schedule() {
-  useThemeVersion();
+  // Android drops a Text's strikethrough when only its colour changes, so ticked rows are redrawn on a theme switch.
+  const themeKey = useThemeVersion();
   const { data, update } = useLocalStore();
   const toggleSlot = useToggleSlot();
   const toast = useToast();
@@ -228,7 +229,7 @@ export default function Schedule() {
         <View style={s.timeCol}><Text style={s.time}>{formatTime(item.time)}</Text><View style={s.timeLine} /></View>
         <View style={s.slotBody}>
           <View style={s.slotHead}><SlotThumb photoUri={item.photoUri} kind={item.kind} /><Pill label={item.plantName} icon="leaf-outline" />{item.key ? <Icon name="star" size={14} color={FLAME} /> : null}<View style={{ flex: 1 }} />{item.slotId && item.date === today ? <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: !!item.done }} accessibilityLabel={item.task} hitSlop={10} onPress={() => void toggleSlot(item.planId, item.slotId!)}><Icon name={item.done ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={item.done ? theme.primary : theme.sage} /></Pressable> : item.done ? <Icon name="checkmark-circle" size={16} color={theme.primary} /> : item.remind ? <Icon name="notifications" size={15} color={theme.sage} /> : null}<Pressable accessibilityRole="button" accessibilityLabel={`Delete ${item.task}`} hitSlop={8} onPress={() => setDeleting(item)} style={s.trash}><Icon name="trash-outline" size={15} color={theme.danger} /></Pressable></View>
-          <Text style={[s.task, item.done && { color: theme.muted, textDecorationLine: 'line-through' }]}>{item.task}</Text>
+          <Text key={`t${themeKey}`} style={[s.task, item.done && { color: theme.muted, textDecorationLine: 'line-through' }]}>{item.task}</Text>
           {item.note ? <Text style={s.note}>{item.note}</Text> : null}
         </View>
       </Pressable>)}

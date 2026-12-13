@@ -19,7 +19,8 @@ import { useThemeVersion } from '../useThemeVersion';
 
 const uid = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 export default function CarePlanScreen() {
-  useThemeVersion();
+  // Android drops a Text's strikethrough when only its colour changes, so ticked rows are redrawn on a theme switch.
+  const themeKey = useThemeVersion();
   const { diagnosisId, guidanceId, id } = useLocalSearchParams<{ diagnosisId?: string; guidanceId?: string; id?: string }>();
   const { data, update, error: storeError } = useLocalStore();
   const guidance = data.guidance.find((item) => item.id === guidanceId);
@@ -92,7 +93,7 @@ export default function CarePlanScreen() {
         {upcoming.map((slot) => { const canTick = slot.date === todayIso; return <Pressable key={slot.id} disabled={!canTick} accessibilityRole={canTick ? 'checkbox' : undefined} accessibilityState={canTick ? { checked: !!slot.done } : undefined} onPress={() => void toggleSlot(slot.id)} style={s.upRow}>
           {canTick ? <PopIn key={slot.done ? 'on' : 'off'}><View style={[s.check, slot.done && s.checkOn]}>{slot.done ? <Icon name="checkmark" size={16} color="#fff" /> : null}</View></PopIn> : null}
           <Text style={s.upTime}>{canTick ? formatTime(slot.time) : `${new Date(`${slot.date}T00:00:00`).toLocaleDateString(LOCALE, { weekday: 'short' })} ${formatTime(slot.time)}`}</Text>
-          <Text style={[s.upTask, slot.done && s.taskDone]} numberOfLines={2}>{slot.task}</Text>
+          <Text key={`t${themeKey}`} style={[s.upTask, slot.done && s.taskDone]} numberOfLines={2}>{slot.task}</Text>
           {isKeySlot(slot) ? <Icon name="star" size={14} color={FLAME} /> : null}
         </Pressable>; })}
         <Button small outline={!!plan.schedule} label={plan.schedule ? 'Edit' : 'Plan schedule'} icon={plan.schedule ? 'create-outline' : 'time-outline'} onPress={() => router.push({ pathname: '/routine', params: { planId: plan.id, ...(plan.schedule ? { edit: '1' } : {}) } })} />
