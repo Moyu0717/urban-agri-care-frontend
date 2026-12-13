@@ -168,7 +168,7 @@ export default function Home() {
   const [celebrate, setCelebrate] = useState(false);
   const [lastDone, setLastDone] = useState(allDone);
   if (allDone !== lastDone) { setLastDone(allDone); if (allDone) setCelebrate(true); }
-  // A small "!" on the settings gear while the user has saved something but never made a backup.
+  // A one-line "No backup yet" hint under the header while the user has saved something but never made a backup.
   const [hasBackup, setHasBackup] = useState<boolean | null>(null);
   useFocusEffect(useCallback(() => { listBackups().then((list) => setHasBackup(list.length > 0)).catch(() => undefined); }, []));
   const noBackup = hasBackup === false && data.plants.length + data.diagnoses.length > 0;
@@ -183,11 +183,11 @@ export default function Home() {
         <Icon name={streak ? 'flame' : 'flame-outline'} size={18} color={FLAME} />
         <Text style={s.streakText}>{streak}-day streak</Text>
       </PressScale></PopIn> : null}
-      <View>
-        <RoundButton icon="settings-outline" label={noBackup ? 'Settings, no backup yet' : 'Settings'} onPress={() => router.push('/settings')} />
-        {noBackup ? <View pointerEvents="none" style={s.badge}><Text style={s.badgeText}>!</Text></View> : null}
-      </View>
+      <RoundButton icon="settings-outline" label="Settings" onPress={() => router.push('/settings')} />
     </View>
+    {noBackup ? <FadeIn><Pressable accessibilityRole="button" accessibilityLabel="No backup yet. Open Settings to back up." onPress={() => router.push('/settings')} style={({ pressed }) => [s.backupHint, pressed && { opacity: 0.7 }]}>
+      <Icon name="alert-circle" size={16} color={theme.warning} /><Text style={s.backupHintText}>No backup yet</Text><Icon name="chevron-forward" size={14} color={theme.warning} />
+    </Pressable></FadeIn> : null}
 
     <FadeIn><PressScale accessibilityRole="button" accessibilityLabel="Check Plant Health" scaleTo={0.97} onPress={() => router.push('/scan')} style={s.scanCard}>
       <View style={s.checkIcon}><Icon name="scan" size={26} color={theme.primary} /></View>
@@ -278,8 +278,8 @@ const s = themed(() => StyleSheet.create({
   plantName: { fontFamily: font.semibold, color: theme.text, fontSize: type.body },
   plantMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginTop: 4 },
   plantCrop: { color: theme.muted, fontFamily: font.regular, fontSize: type.small, flexShrink: 1 },
-  badge: { position: 'absolute', top: -3, right: -3, width: 16, height: 16, borderRadius: 8, backgroundColor: theme.warning, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: theme.background },
-  badgeText: { color: '#fff', fontFamily: font.bold, fontSize: 9, lineHeight: 11 },
+  backupHint: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, marginTop: -4, marginBottom: 10, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: theme.warningSoft },
+  backupHintText: { fontFamily: font.semibold, fontSize: type.small, color: theme.warning },
   guide: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', alignSelf: 'center', gap: 4, marginTop: -4, marginBottom: 10, paddingVertical: 2 },
   guideText: { color: theme.muted, fontFamily: font.medium, fontSize: type.small },
   progressRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
