@@ -4,7 +4,7 @@ import { useFocusEffect } from 'expo-router';
 import { Button, Choice, Icon, Info, Page, Pill, SectionTitle } from '../components/Ui';
 import { Dialog, useToast } from '../components/Motion';
 import { clearRemindersAndPhotos, clearedData } from '../services/storage/clearAll';
-import { deleteBackup, exportBackup, listBackups, pickBackupFileOnWeb, readBackup, restorePhotos, type SavedBackup } from '../services/storage/backup';
+import { deleteBackup, exportBackup, shareBackupFile, listBackups, pickBackupFileOnWeb, readBackup, restorePhotos, type SavedBackup } from '../services/storage/backup';
 import { syncSlotReminders } from '../services/reminders/local';
 import { formatDateTime, formatWhen, plural } from '../utils/dates';
 import type { LocalData } from '../types/models';
@@ -28,6 +28,8 @@ export default function Settings() {
   const [removing, setRemoving] = useState<SavedBackup | null>(null);
   const [restoring, setRestoring] = useState<{ label: string; data: LocalData } | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
+  // After Back up: a small card says it is saved and offers to share a copy elsewhere (Drive, Files...).
+  const [saved, setSaved] = useState<{ name: string; json: string } | null>(null);
 
   const refreshBackups = useCallback(() => listBackups().then(setBackups).catch(() => undefined), []);
   useFocusEffect(useCallback(() => { void refreshBackups(); }, [refreshBackups]));
@@ -35,7 +37,7 @@ export default function Settings() {
   const backup = async () => {
     if (saving) return;
     setSaving(true);
-    try { await exportBackup(data); await refreshBackups(); toast('Backup saved', 'cloud-done'); }
+    try { setSaved(await exportBackup(data, false)); await refreshBackups(); }
     catch (cause) { toast(`Backup failed: ${cause instanceof Error ? cause.message : String(cause)}`, 'alert-circle'); }
     finally { setSaving(false); }
   };
@@ -111,6 +113,11 @@ export default function Settings() {
     <SectionTitle title="Data" />
     <Button small outline color={theme.danger} label="Clear all data" icon="trash-outline" disabled={!hasData} onPress={() => setConfirmClear(true)} />
 
+    <Dialog visible={!!saved} onClose={() => setSaved(null)} icon="cloud-done" title="Backup saved" message="Also save a copy somewhere else?"
+      actions={[
+        { label: 'Share', onPress: () => { const file = saved; setSaved(null); if (file) void shareBackupFile(file.name, file.json).catch(() => toast('Could not share the file', 'alert-circle')); } },
+        { label: 'Back', kind: 'plain', onPress: () => setSaved(null) },
+      ]} />
     <Dialog visible={!!restoring} onClose={() => setRestoring(null)} icon="cloud-download-outline" title="Restore this backup?"
       message={restoring ? `${restoring.label} · ${plural(restoring.data.plants.length, 'plant')}. Replaces what is in the app now.` : undefined}
       actions={[{ label: 'Restore', onPress: () => void restore() }, { label: 'Cancel', kind: 'plain', onPress: () => setRestoring(null) }]} />

@@ -23,26 +23,29 @@ async function stored(): Promise<StoredBackup[]> {
 }
 
 /** Saves a backup inside the app. With `share`, it is also handed out: the browser downloads it, a phone opens the share sheet. */
-export async function exportBackup(data: LocalData, share = true): Promise<void> {
+export async function exportBackup(data: LocalData, share = true): Promise<{ id: string; name: string; json: string }> {
   const now = new Date();
   const name = backupName(now);
   const json = backupJson(data, now);
   keepPhotos(data);
   const id = `${now.getTime()}-${Math.random().toString(36).slice(2, 8)}`;
   await AsyncStorage.setItem(KEY, JSON.stringify([{ id, name, createdAt: now.toISOString(), json }, ...(await stored())].slice(0, KEEP)));
-  if (!share) return;
+  if (share) await shareBackupFile(name, json).catch(() => undefined);
+  return { id, name, json };
+}
+
+/** Hands a backup file out: the browser downloads it, a phone opens the share sheet (Drive, Files, email...). */
+export async function shareBackupFile(name: string, json: string): Promise<void> {
   if (typeof document !== 'undefined') {
     const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
     const link = document.createElement('a'); link.href = url; link.download = name; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     return;
   }
-  try {
-    const file = new File(Paths.cache, name);
-    if (!file.exists) file.create();
-    file.write(json);
-    if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: 'Save your Urban Agri-Care backup', UTI: 'public.json' });
-  } catch { /* the copy inside the app is already saved */ }
+  const file = new File(Paths.cache, name);
+  if (!file.exists) file.create();
+  file.write(json);
+  if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(file.uri, { mimeType: 'application/json', dialogTitle: 'Save your Urban Agri-Care backup', UTI: 'public.json' });
 }
 
 /** Backups saved inside the app, newest first. */
