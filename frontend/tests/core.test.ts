@@ -400,4 +400,21 @@ test('weather card: the weather right now is kept apart from the day forecast', 
   assert.equal(adaptForecast({ daily }, 'x', true).now, undefined);
   // Reminders are re-set only when the rainy or humid days change.
   assert.equal(weatherSignature(evening), weatherSignature(adaptForecast({ daily }, 'x', true)));
+test('AI sub-headings in a list are titles, not numbered steps, and layout notes are dropped', async () => {
+  const { parseGuidance } = await import('../src/components/guidanceSections');
+  const md = ['**Late Blight Plan**', '*Short paragraphs, bullet-style for quick reference.*', 'Spreads in wet weather.', '## 1. Immediate Actions',
+    '1. **Water & Humidity Control**', '   - Water at the base.', '2. **Sanitation:**', '   - Remove infected leaves.', '3. Potassium Silicate', '   - Spray every 7 days.'].join('\n');
+  const parts = parseGuidance(md);
+  assert.equal(parts.intro, 'Spreads in wet weather.');
+  assert.deepEqual(parts.sections[0].steps, [
+    { text: 'Water & Humidity Control', sub: true }, { text: 'Water at the base.' },
+    { text: 'Sanitation', sub: true }, { text: 'Remove infected leaves.' },
+    { text: 'Potassium Silicate', sub: true }, { text: 'Spray every 7 days.' },
+  ]);
+});
+
+test('schedule steps made from guidance carry no Markdown marks', async () => {
+  const { tasksFromMarkdown } = await import('../src/services/routine/schedule');
+  assert.deepEqual(tasksFromMarkdown('- Apply a biofungicide containing *Trichoderma* spp.\n- Use `neem` oil, see [label](https://x.y).'),
+    ['Apply a biofungicide containing Trichoderma spp.', 'Use neem oil, see label.']);
 });
