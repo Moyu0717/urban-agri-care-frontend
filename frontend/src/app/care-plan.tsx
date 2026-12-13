@@ -93,7 +93,8 @@ export default function CarePlanScreen() {
         {upcoming.map((slot) => { const canTick = slot.date === todayIso; return <Pressable key={slot.id} disabled={!canTick} accessibilityRole={canTick ? 'checkbox' : undefined} accessibilityState={canTick ? { checked: !!slot.done } : undefined} onPress={() => void toggleSlot(slot.id)} style={s.upRow}>
           {canTick ? <PopIn key={slot.done ? 'on' : 'off'}><View style={[s.check, slot.done && s.checkOn]}>{slot.done ? <Icon name="checkmark" size={16} color="#fff" /> : null}</View></PopIn> : null}
           <Text style={s.upTime}>{canTick ? formatTime(slot.time) : `${new Date(`${slot.date}T00:00:00`).toLocaleDateString(LOCALE, { weekday: 'short' })} ${formatTime(slot.time)}`}</Text>
-          <Text key={`t${themeKey}`} style={[s.upTask, slot.done && s.taskDone]} numberOfLines={2}>{slot.task}</Text>
+          {/* Same layout as Home (Text inside a flex View) and redrawn when ticked: on Android the strikethrough was sometimes not drawn here. */}
+          <View style={{ flex: 1 }}><Text key={`t${themeKey}-${slot.done ? 1 : 0}`} style={[s.upTask, slot.done && s.taskDone]} numberOfLines={2}>{slot.task}</Text></View>
           {isKeySlot(slot) ? <Icon name="star" size={14} color={FLAME} /> : null}
         </Pressable>; })}
         <Button small outline={!!plan.schedule} label={plan.schedule ? 'Edit' : 'Plan schedule'} icon={plan.schedule ? 'create-outline' : 'time-outline'} onPress={() => router.push({ pathname: '/routine', params: { planId: plan.id, ...(plan.schedule ? { edit: '1' } : {}) } })} />
@@ -125,6 +126,6 @@ const s = themed(() => StyleSheet.create({
   taskDone: { color: theme.muted, textDecorationLine: 'line-through' },
   upRow: { flexDirection: 'row', gap: 8, alignItems: 'center', backgroundColor: theme.surface, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 10, marginBottom: 6 },
   upTime: { color: theme.primary, fontFamily: font.semibold, fontSize: type.small, minWidth: 44 },
-  upTask: { flex: 1, color: theme.text, fontFamily: font.regular, fontSize: type.body },
+  upTask: { color: theme.text, fontFamily: font.regular, fontSize: type.body },
   guideToggle: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10, marginBottom: 6 },
 }));
