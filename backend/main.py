@@ -176,7 +176,7 @@ async def diagnose_leaf(
     
     # Sujay's Generative AI Integration
 client = OpenAI(
-    api_key=os.environ.get("GROQ_API_KEY"),
+    api_key=os.environ.get("GROQ_API_KEY") or "GROQ_API_KEY-not-set",
     base_url="https://api.groq.com/openai/v1"
 )
 
