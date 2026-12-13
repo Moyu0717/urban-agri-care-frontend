@@ -1,5 +1,6 @@
 import type { Routine, ScheduleSlot, SeverityLevel } from '../../types/models';
 import { inspectEveryDays } from '../care/severity';
+import { clean } from '../../components/guidanceSections';
 
 /**
  * On-device routine planner (demo stand-in for an AI endpoint).
@@ -26,7 +27,8 @@ export function tasksFromMarkdown(markdown: string): string[] {
     .map((line) => line.trim().match(/^(?:[-*•]|\d+[.)])\s+(.+)$/)?.[1] ?? '')
     // A bullet that is only a bold label ("**Soil Prep**", "Climate Control:") is a section heading, not a step.
     .filter((raw) => !/^(\*\*|__)[^*_]+(\*\*|__):?$/.test(raw.trim()))
-    .map((text) => text.replace(/\*\*|__/g, '').trim())
+    // Plain words only: no **bold**, *italic*, `code` or [link](…) marks in a step people read on Home and Schedule.
+    .map((text) => clean(text))
     .filter((text) => text.length > 3 && !text.endsWith(':') && !isLabel(text));
 }
 
