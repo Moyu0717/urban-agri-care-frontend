@@ -268,3 +268,22 @@ test('guidance cleans up AI Markdown: title, numbered headings, tables, notes an
   assert.ok(!JSON.stringify(parts).includes('**') && !JSON.stringify(parts).includes('|') && !JSON.stringify(parts).includes('---'));
   assert.deepEqual(splitStep('Water at the base'), { text: 'Water at the base' });
 });
+
+test('AI sub-headings in a list are titles, not numbered steps, and layout notes are dropped', async () => {
+  const { parseGuidance } = await import('../src/components/guidanceSections');
+  const md = ['**Late Blight Plan**', '*Short paragraphs, bullet-style for quick reference.*', 'Spreads in wet weather.', '## 1. Immediate Actions',
+    '1. **Water & Humidity Control**', '   - Water at the base.', '2. **Sanitation:**', '   - Remove infected leaves.', '3. Potassium Silicate', '   - Spray every 7 days.'].join('\n');
+  const parts = parseGuidance(md);
+  assert.equal(parts.intro, 'Spreads in wet weather.');
+  assert.deepEqual(parts.sections[0].steps, [
+    { text: 'Water & Humidity Control', sub: true }, { text: 'Water at the base.' },
+    { text: 'Sanitation', sub: true }, { text: 'Remove infected leaves.' },
+    { text: 'Potassium Silicate', sub: true }, { text: 'Spray every 7 days.' },
+  ]);
+});
+
+test('schedule steps made from guidance carry no Markdown marks', async () => {
+  const { tasksFromMarkdown } = await import('../src/services/routine/schedule');
+  assert.deepEqual(tasksFromMarkdown('- Apply a biofungicide containing *Trichoderma* spp.\n- Use `neem` oil, see [label](https://x.y).'),
+    ['Apply a biofungicide containing Trichoderma spp.', 'Use neem oil, see label.']);
+});

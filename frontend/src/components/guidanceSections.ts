@@ -1,5 +1,6 @@
 /** Guidance text split into parts that can be shown as cards: a title and intro, then titled sections of numbered steps. */
-export type GuidanceStep = { label?: string; text: string };
+/** `sub` marks a sub-heading inside a section ("Sanitation"): shown as a small title, not numbered. */
+export type GuidanceStep = { label?: string; text: string; sub?: true };
 export type GuidanceTable = { headers: string[]; rows: string[][] };
 export type GuidanceSection = { title: string; steps: GuidanceStep[]; text: string; tables: GuidanceTable[] };
 export type GuidanceParts = { title: string; intro: string; sections: GuidanceSection[] };
@@ -64,7 +65,10 @@ export function parseGuidance(markdown: string): GuidanceParts {
     const [headers, ...body] = rows.length > 1 ? rows : [[], ...rows];
     (current ?? open('Quick reference')).tables.push({ headers, rows: body.filter((row) => row.some(Boolean)) });
   };
-  for (const rawLine of markdown.split('\n')) {
+  const lines = markdown.split('\n');
+  const indent = (raw: string) => raw.length - raw.trimStart().length;
+  for (let index = 0; index < lines.length; index += 1) {
+    const rawLine = lines[index];
     const line = rawLine.trim();
     if (isTableLine(line)) { table.push(line); continue; }
     flushTable();
@@ -83,8 +87,13 @@ export function parseGuidance(markdown: string): GuidanceParts {
       continue;
     }
     const item = line.match(/^(?:[-*•–—+]|\d+[.)])\s+(.+)$/);
-    if (item) { (current ?? open('Steps')).steps.push(splitStep(item[1])); continue; }
-    addText(dropLeadingDash(clean(line)));
+    if (item) {
+      if (isSubHeading(item[1], rawLine, lines.slice(index + 1), indent)) { (current ?? open('Steps')).steps.push({ text: cleanHeading(item[1]), sub: true }); continue; }
+      (current ?? open('Steps')).steps.push(splitStep(item[1])); continue;
+    }
+    const text = dropLeadingDash(clean(line));
+    if (isFormatNote(text)) continue;
+    addText(text);
   }
   flushTable();
   return {
@@ -93,6 +102,23 @@ export function parseGuidance(markdown: string): GuidanceParts {
     sections: (sections as GuidanceSection[]).map((s) => ({ ...s, text: s.text.trim() })).filter((s) => s.steps.length || s.text || s.tables.length),
   };
 }
+
+/**
+ * A list item that is only a name ("1. **Sanitation**", "- Water & Humidity Control:"), or a short name with its own
+ * indented points under it, is a sub-heading of the plan, not a step to number.
+ */
+function isSubHeading(text: string, raw: string, rest: string[], indent: (raw: string) => number): boolean {
+  const t = text.trim();
+  if (/^(\*\*|__)[^*_]{2,80}?[:：]?(\*\*|__)\s*[:：]?$/.test(t)) return true;
+  const next = rest.find((line) => line.trim());
+  const hasChildren = !!next && /^\s*(?:[-*•+]|\d+[.)])\s+/.test(next) && indent(next) > indent(raw);
+  const words = clean(t).replace(/[:：]$/, '').split(/\s+/);
+  return hasChildren && words.length <= 6 && !/[.!?]$/.test(clean(t)) && !/[:：]\s+\S/.test(clean(t));
+}
+
+/** Lines where the AI talks about its own layout ("Short paragraphs, bullet-style for quick reference.") rather than the plant. */
+const isFormatNote = (text: string) => text.length < 100
+  && /\b(bullet[- ]?(style|points?|format)|short paragraphs|mobile[- ](friendly|screen|phone)|easy to (read|scan)|for quick reference|formatted for)\b/i.test(text);
 
 /** Icon for a section title. */
 export function sectionIcon(title: string): string {
