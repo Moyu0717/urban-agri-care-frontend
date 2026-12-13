@@ -80,7 +80,11 @@ export default function RoutinePlanner() {
   const pending = plan ? plan.tasks.filter((task) => !task.done).map((task) => task.text) : [];
   const tasks = pending.length ? pending : plan ? tasksFromMarkdown(plan.markdown) : [];
   const set = (patch: Partial<Routine>) => setRoutine((old) => ({ ...old, ...patch }));
-  const toggleDay = (day: number) => set({ workDays: routine.workDays.includes(day) ? routine.workDays.filter((d) => d !== day) : [...routine.workDays, day] });
+  const toggleDay = (day: number) => {
+    const workDays = routine.workDays.includes(day) ? routine.workDays.filter((d) => d !== day) : [...routine.workDays, day];
+    // First day out picked from "Home" (Leave = Back): give it normal out-of-home hours instead of 09:00 to 09:00.
+    set(routine.workDays.length === 0 && routine.back <= routine.leave ? { workDays, leave: defaultRoutine.leave, back: defaultRoutine.back } : { workDays });
+  };
   /** Saves the steps as this plan's schedule (with reminders when on), then goes to Home where today's steps show. */
   const persist = async (list: ScheduleSlot[], next: Routine) => {
     if (!plan) return;
@@ -116,11 +120,14 @@ const presetIcon: Record<string, IconName> = { Office: 'briefcase-outline', Earl
   if (!plan) return <Page title="Recovery Schedule" back><Banner tone="error" text="Care Plan not found. Open this from a Care Plan." /><Button label="Home" icon="home-outline" onPress={goHome} /></Page>;
   return <Page title={plant?.name ?? 'Schedule'} back>
     <View style={[ui.rowWrap, { flexWrap: 'nowrap', gap: 6 }]}>{presets.map((preset) => <Choice fill key={preset.label} label={preset.label} active={preset.label === presetLabel} icon={presetIcon[preset.label] ?? 'person-outline'} onPress={() => pickPreset(preset)} />)}</View>
-    <Text style={s.hint}>{presetSummary} Out {formatTime(routine.leave)} to {formatTime(routine.back)}{outDays ? ` on ${outDays}` : ' (no days out)'}, sleep {formatTime(routine.sleep)}.</Text>
+    <Text style={s.hint}>{presetSummary} {outDays ? `Out ${formatTime(routine.leave)} to ${formatTime(routine.back)} on ${outDays}, sleep ${formatTime(routine.sleep)}.` : `Sleep ${formatTime(routine.sleep)}.`}</Text>
     <Card>
       <TimeRow icon="sunny-outline" label="Wake" value={routine.wake} onChange={(wake) => set({ wake })} />
-      <TimeRow icon="car-outline" label="Leave" value={routine.leave} onChange={(leave) => set({ leave })} />
-      <TimeRow icon="home-outline" label="Back" value={routine.back} onChange={(back) => set({ back })} />
+      {/* No days out (Home): Leave and Back mean nothing, so they are hidden until a day out is picked below. */}
+      {routine.workDays.length ? <>
+        <TimeRow icon="car-outline" label="Leave" value={routine.leave} onChange={(leave) => set({ leave })} />
+        <TimeRow icon="home-outline" label="Back" value={routine.back} onChange={(back) => set({ back })} />
+      </> : null}
       <TimeRow icon="moon-outline" label="Sleep" value={routine.sleep} onChange={(sleep) => set({ sleep })} />
       <View style={s.days}><View style={s.daysIcon}><Icon name="briefcase-outline" size={16} color={theme.muted} /></View>{weekOrder.map((day) => { const on = routine.workDays.includes(day); return <Pressable key={day} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => toggleDay(day)} style={[s.day, on && s.dayOn]}><Text style={[s.dayText, on && { color: '#fff' }]}>{dayNames[day].slice(0, 2)}</Text></Pressable>; })}</View>
     </Card>
