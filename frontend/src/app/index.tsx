@@ -142,7 +142,8 @@ function StartHint() {
 }
 
 export default function Home() {
-  useThemeVersion();
+  // Android drops a Text's strikethrough when only its colour changes, so ticked rows are redrawn on a theme switch.
+  const themeKey = useThemeVersion();
   const { data, error } = useLocalStore();
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
@@ -214,7 +215,7 @@ export default function Home() {
     {todayTasks.length ? <View style={s.taskCard}>{shownTasks.map((task, index) => <FadeIn key={`${task.planId}-${task.id}`} delay={160 + index * 60}><PressScale accessibilityRole="button" scaleTo={0.98} onPress={() => router.push({ pathname: '/care-plan', params: { id: task.planId } })} style={[s.task, index > 0 && s.taskDivider]}>
       <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: !!task.done }} accessibilityLabel={task.task} hitSlop={8} onPress={() => void toggleSlot(task.planId, task.id)}><PopIn key={task.done ? 'on' : 'off'}><View style={[s.check, task.done && s.checkOn]}>{task.done ? <Icon name="checkmark" size={14} color="#fff" /> : null}</View></PopIn></Pressable>
       <Text style={s.taskTime}>{formatTime(task.time)}</Text>
-      <View style={{ flex: 1 }}><Text style={[s.taskText, task.done && s.done]} numberOfLines={1}>{task.task}</Text><Text style={[s.taskPlant, skipForRain(task, forecast) && !task.done && { color: theme.primary }]}>{skipForRain(task, forecast) && !task.done ? `${task.plant} · ${t('Rain forecast today: you can skip this')}` : task.plant}</Text></View>
+      <View style={{ flex: 1 }}><Text key={`t${themeKey}`} style={[s.taskText, task.done && s.done]} numberOfLines={1}>{task.task}</Text><Text style={[s.taskPlant, skipForRain(task, forecast) && !task.done && { color: theme.primary }]}>{skipForRain(task, forecast) && !task.done ? `${task.plant} · ${t('Rain forecast today: you can skip this')}` : task.plant}</Text></View>
       {skipForRain(task, forecast) && !task.done ? <Icon name="rainy-outline" size={15} color={theme.primary} /> : null}
       {isKeySlot(task) ? <Icon name="star" size={14} color={FLAME} /> : null}
     </PressScale></FadeIn>)}
