@@ -5,7 +5,7 @@ Urban Agri-Care helps urban gardeners spot crop diseases early and look after th
 Built with **Expo SDK 58**, **React Native**, **TypeScript** and **Expo Router**.
 
 - **Live demo (web):** https://beautiful-marigold-c17a20.netlify.app
-- **Backend API:** https://urban-agri-care.onrender.com ([source](https://github.com/wawaders/urban-agri-care-backend))
+- **Backend API:** https://urban-agri-care-api.onrender.com (source: [`backend/`](../backend) of this repo, Render free plan). The previous backend, https://urban-agri-care.onrender.com ([source](https://github.com/wawaders/urban-agri-care-backend)), still runs the old 29-class model; set `EXPO_PUBLIC_API_BASE_URL` back to it to roll back.
 
 > The backend runs on a free Render instance that sleeps after 15 minutes of inactivity, so the first scan after a break can take up to a minute.
 
@@ -43,7 +43,7 @@ Settings are read from `.env` (see `.env.example`):
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `EXPO_PUBLIC_GUIDANCE_MODE` | `mock` | `live` uses the backend for scans and guidance; `mock` runs an offline demo with sample data. |
-| `EXPO_PUBLIC_API_BASE_URL` | — | Backend URL, e.g. `https://urban-agri-care.onrender.com`. When running the backend locally, use your computer's LAN IP (not `localhost`). |
+| `EXPO_PUBLIC_API_BASE_URL` | — | Backend URL, e.g. `https://urban-agri-care-api.onrender.com`. When running the backend locally, use your computer's LAN IP (not `localhost`). |
 | `EXPO_PUBLIC_API_TIMEOUT_MS` | `12000` | Timeout for Quick guidance requests. |
 | `EXPO_PUBLIC_DIAGNOSE_TIMEOUT_MS` | `30000` | Timeout for scan uploads. |
 | `EXPO_PUBLIC_ASK_AI_TIMEOUT_MS` | `45000` | Timeout for Advanced guidance. |
