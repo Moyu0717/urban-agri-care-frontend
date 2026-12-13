@@ -208,10 +208,7 @@ export default function Home() {
     {error ? <Text style={s.error}>{error}</Text> : null}
 
     <SectionTitle title={todayTasks.length ? `Today · ${todayTasks.filter((task) => task.done).length}/${todayTasks.length}` : 'Today'} action={todayTasks.length ? 'Schedule' : undefined} onAction={() => router.push('/schedule')} />
-    {todayTasks.length ? <View style={s.progressRow}>
-      <View style={{ flex: 1 }}><Progress value={doneToday / todayTasks.length} /></View>
-      <Text style={[s.progressText, allDone && { color: theme.primary }]}>{allDone ? 'All done today' : `${doneToday} of ${todayTasks.length} done`}</Text>
-    </View> : null}
+    {todayTasks.length ? <View style={s.progressRow}><Progress value={doneToday / todayTasks.length} /></View> : null}
     {todayTasks.length ? <View style={s.taskCard}>{shownTasks.map((task, index) => <FadeIn key={`${task.planId}-${task.id}`} delay={160 + index * 60}><PressScale accessibilityRole="button" scaleTo={0.98} onPress={() => router.push({ pathname: '/care-plan', params: { id: task.planId } })} style={[s.task, index > 0 && s.taskDivider]}>
       <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: !!task.done }} accessibilityLabel={task.task} hitSlop={8} onPress={() => void toggleSlot(task.planId, task.id)}><PopIn key={task.done ? 'on' : 'off'}><View style={[s.check, task.done && s.checkOn]}>{task.done ? <Icon name="checkmark" size={14} color="#fff" /> : null}</View></PopIn></Pressable>
       <Text style={s.taskTime}>{formatTime(task.time)}</Text>
@@ -282,8 +279,7 @@ const s = themed(() => StyleSheet.create({
   backupHintText: { fontFamily: font.semibold, fontSize: type.small, color: theme.warning },
   guide: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', alignSelf: 'center', gap: 4, marginTop: -4, marginBottom: 10, paddingVertical: 2 },
   guideText: { color: theme.muted, fontFamily: font.medium, fontSize: type.small },
-  progressRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
-  progressText: { fontFamily: font.semibold, fontSize: type.small, color: theme.muted },
+  progressRow: { marginBottom: 8 },
   taskCard: { backgroundColor: theme.surface, borderRadius: 16, paddingHorizontal: 12, marginBottom: 8, ...shadow },
   task: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
   taskDivider: { borderTopWidth: 1, borderTopColor: theme.border },
