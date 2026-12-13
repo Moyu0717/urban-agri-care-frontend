@@ -42,19 +42,26 @@ export default function GuidanceMarkdown({ markdown }: { markdown: string }) {
   return <View style={styles.wrap}>
     {title ? <Text style={styles.title}>{title}</Text> : null}
     {intro ? <View style={styles.intro}><Icon name="information-circle" size={18} color={theme.primary} /><Text style={[styles.body, { flex: 1 }]}>{intro}</Text></View> : null}
-    {sections.map((section, index) => <View key={`${section.title}-${index}`} style={styles.card}>
+    {sections.map((section, index) => {
+      // Sub-headings ("Sanitation") are small titles inside the card; only real steps are counted and numbered.
+      const stepCount = section.steps.filter((step) => !step.sub).length;
+      let number = 0;
+      return <View key={`${section.title}-${index}`} style={styles.card}>
       <View style={styles.head}>
         <View style={styles.headIcon}><Icon name={sectionIcon(section.title) as IconName} size={17} color="#fff" /></View>
         <Text style={styles.headTitle} numberOfLines={3}>{section.title}</Text>
-        {section.steps.length ? <Text style={styles.count}>{section.steps.length} {section.steps.length === 1 ? 'step' : 'steps'}</Text> : null}
+        {stepCount ? <Text style={styles.count}>{stepCount} {stepCount === 1 ? 'step' : 'steps'}</Text> : null}
       </View>
-      {section.steps.map((step, i) => <View key={i} style={[styles.step, i > 0 && styles.stepDivider]}>
-        <View style={styles.num}><Text style={styles.numText}>{i + 1}</Text></View>
-        <Text style={styles.stepText}>{step.label ? <Text style={styles.stepLabel}>{step.label}: </Text> : null}{step.text}</Text>
-      </View>)}
+      {section.steps.map((step, i) => step.sub
+        ? <Text key={i} style={[styles.subHead, i > 0 && styles.stepDivider]}>{step.text}</Text>
+        : <View key={i} style={[styles.step, i > 0 && !section.steps[i - 1].sub && styles.stepDivider]}>
+          <View style={styles.num}><Text style={styles.numText}>{(number += 1)}</Text></View>
+          <Text style={styles.stepText}>{step.label ? <Text style={styles.stepLabel}>{step.label}: </Text> : null}{step.text}</Text>
+        </View>)}
       {section.tables.map((table, i) => <View key={`t${i}`} style={{ marginTop: section.steps.length || i ? 8 : 2 }}><TableRows table={table} /></View>)}
       {section.text ? <View style={section.steps.length || section.tables.length ? { marginTop: 8 } : null}><Paragraphs text={section.text} /></View> : null}
-    </View>)}
+    </View>;
+    })}
   </View>;
 }
 const styles = themed(() => StyleSheet.create({
@@ -77,6 +84,7 @@ const styles = themed(() => StyleSheet.create({
   numText: { color: theme.primary, fontFamily: font.bold, fontSize: type.caption },
   stepText: { flex: 1, color: theme.text, fontFamily: font.regular, fontSize: type.body, lineHeight: lineHeight(type.body) },
   stepLabel: { fontFamily: font.semibold, color: theme.text },
+  subHead: { color: theme.primaryDark, fontFamily: font.semibold, fontSize: type.body, lineHeight: lineHeight(type.body), paddingTop: 10, paddingBottom: 2 },
   body: { color: theme.text, fontFamily: font.regular, fontSize: type.body, lineHeight: lineHeight(type.body), flexShrink: 1 },
   h1: { color: theme.primaryDark, fontFamily: font.bold, letterSpacing: -0.3, fontSize: type.title, lineHeight: lineHeight(type.title), marginTop: 12, marginBottom: 9 },
   h2: { color: theme.primaryDark, fontFamily: font.bold, letterSpacing: -0.3, fontSize: type.title, lineHeight: lineHeight(type.title), marginTop: 12, marginBottom: 7 },
