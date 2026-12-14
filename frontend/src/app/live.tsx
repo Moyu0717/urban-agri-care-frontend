@@ -24,7 +24,8 @@ export default function Live() {
   const opening = useRef(false);
   const healthy = statusColors('Healthy').main;
   const diseased = statusColors('Unhealthy').main;
-  const html = useMemo(() => detectorHtml({ healthy, diseased, font: 'Plus Jakarta Sans' }), [healthy, diseased]);
+  const unsure = statusColors('Uncertain').main;
+  const html = useMemo(() => detectorHtml({ healthy, diseased, unsure, font: 'Plus Jakarta Sans' }), [healthy, diseased, unsure]);
 
   useEffect(() => {
     let active = true;

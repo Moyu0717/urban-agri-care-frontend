@@ -1,14 +1,16 @@
 /**
  * The live leaf detector runs inside a WebView (Expo Go has no native frame processors).
  * The page opens the back camera, runs a small YOLO leaf model with ONNX Runtime Web on the phone
- * and draws a box on every leaf it finds: healthy or diseased.
+ * and draws a box on every leaf it finds, then a second small model says whether that leaf looks healthy or diseased.
  *
- * Model: YOLO11n trained on PlantDoc (real field photos, CC BY 4.0), two classes, 416 px input.
+ * Leaf model: YOLO11n, one class "leaf", 416 px input (PlantDoc + Kaggle Leaf Detection, see assets/models/README.md).
+ * Health model: YOLO11n-cls, 128 px crops, classes [diseased, healthy] (PlantDoc crops + PlantVillage).
  * Messages to the app (JSON): ready, error, stats { healthy, diseased, fps }, crop { data, diseased }.
  */
 
 /** Pinned to the commit that added the model, so the cached file never changes under the app. */
-export const LEAF_MODEL_URL = 'https://cdn.jsdelivr.net/gh/Moyu0717/urban-agri-care-frontend@17fef18e63c3047831d5d5fef23bb4e789d756dc/frontend/assets/models/leaf-detector.onnx';
+export const LEAF_MODEL_URL = 'https://cdn.jsdelivr.net/gh/Moyu0717/urban-agri-care-frontend@900eb6dc0952dc856efe7f91090dd7812cbc972e/frontend/assets/models/leaf-detector.onnx';
+export const HEALTH_MODEL_URL = LEAF_MODEL_URL.replace('leaf-detector.onnx', 'leaf-health.onnx');
 export const ORT_URL = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.webgpu.min.js';
 
 export type DetectorMessage =
@@ -27,15 +29,18 @@ export function parseDetectorMessage(raw: string): DetectorMessage | null {
 export type DetectorConfig = {
   healthy: string;
   diseased: string;
+  /** Colour for a leaf the health model is unsure about. */
+  unsure: string;
   font: string;
   modelUrl?: string;
+  healthUrl?: string;
   ortUrl?: string;
   /** Minimum box score shown. */
   threshold?: number;
 };
 
 export function detectorHtml(config: DetectorConfig): string {
-  const cfg = JSON.stringify({ modelUrl: LEAF_MODEL_URL, ortUrl: ORT_URL, threshold: 0.4, ...config });
+  const cfg = JSON.stringify({ modelUrl: LEAF_MODEL_URL, healthUrl: HEALTH_MODEL_URL, ortUrl: ORT_URL, threshold: 0.4, ...config });
   return `<!DOCTYPE html>
 <html><head>
 <meta charset="utf-8">
@@ -50,11 +55,13 @@ video{object-fit:cover}
 <canvas id="c"></canvas>
 <script>
 var CFG = ${cfg};
-var SIZE = 416, NAMES = ['Healthy', 'Diseased'];
+var SIZE = 416, CLS = 128, MAX_CHECK = 8;
 var video = document.getElementById('v'), canvas = document.getElementById('c'), ctx = canvas.getContext('2d');
 var input = document.createElement('canvas'); input.width = SIZE; input.height = SIZE;
 var ictx = input.getContext('2d', { willReadFrequently: true });
-var session = null, boxes = [], tracks = [], busy = false, frames = [], lastStats = 0;
+var crop = document.createElement('canvas'); crop.width = CLS; crop.height = CLS;
+var cctx = crop.getContext('2d', { willReadFrequently: true });
+var health = null, session = null, boxes = [], tracks = [], busy = false, frames = [], lastStats = 0;
 
 function send(m) {
   var s = JSON.stringify(m);
@@ -89,8 +96,9 @@ async function loadModel() {
       // One warm-up run: a GPU that cannot run the model fails here and the next backend is tried.
       var feeds = {}; feeds[session.inputNames[0]] = new ort.Tensor('float32', new Float32Array(3 * SIZE * SIZE), [1, 3, SIZE, SIZE]);
       await session.run(feeds);
+      health = await ort.InferenceSession.create(CFG.healthUrl, { executionProviders: [tries[i]], graphOptimizationLevel: 'all' });
       return tries[i];
-    } catch (e) { lastError = e; session = null; }
+    } catch (e) { lastError = e; session = null; health = null; }
   }
   throw lastError;
 }
@@ -115,12 +123,13 @@ function iou(a, b) {
 
 /** Output [1, 4 + classes, anchors]: cx, cy, w, h then one score per class. Boxes in video pixels. */
 function decode(out, p) {
-  var d = out.data, n = out.dims[2], found = [];
+  var d = out.data, nc = out.dims[1] - 4, n = out.dims[2], found = [];
   for (var i = 0; i < n; i++) {
-    var s0 = d[4 * n + i], s1 = d[5 * n + i], s = Math.max(s0, s1);
+    var s = 0;
+    for (var c = 0; c < nc; c++) s = Math.max(s, d[(4 + c) * n + i]);
     if (s < CFG.threshold) continue;
     var cx = (d[i] - p.dx) / p.scale, cy = (d[n + i] - p.dy) / p.scale, w = d[2 * n + i] / p.scale, h = d[3 * n + i] / p.scale;
-    found.push({ x1: cx - w / 2, y1: cy - h / 2, x2: cx + w / 2, y2: cy + h / 2, score: s, cls: s1 > s0 ? 1 : 0 });
+    found.push({ x1: cx - w / 2, y1: cy - h / 2, x2: cx + w / 2, y2: cy + h / 2, score: s });
   }
   found.sort(function (a, b) { return b.score - a.score; });
   var keep = [];
@@ -132,6 +141,27 @@ function decode(out, p) {
   return keep;
 }
 
+/**
+ * Health of each leaf: the leaf with a small margin, cut to a centred square and scaled to CLS px
+ * (the classifier's own resize + centre crop). Sets b.p = chance the leaf is diseased; the largest leaves first.
+ */
+async function classify(found) {
+  var order = found.slice().sort(function (a, b) { return (b.x2 - b.x1) * (b.y2 - b.y1) - (a.x2 - a.x1) * (a.y2 - a.y1); });
+  for (var k = 0; k < order.length && k < MAX_CHECK; k++) {
+    var b = order[k], mw = (b.x2 - b.x1) * 0.08, mh = (b.y2 - b.y1) * 0.08;
+    var x1 = b.x1 - mw, y1 = b.y1 - mh, x2 = b.x2 + mw, y2 = b.y2 + mh, side = Math.min(x2 - x1, y2 - y1);
+    var sx = Math.max(0, (x1 + x2 - side) / 2), sy = Math.max(0, (y1 + y2 - side) / 2);
+    side = Math.min(side, video.videoWidth - sx, video.videoHeight - sy);
+    if (side < 8) continue;
+    cctx.drawImage(video, sx, sy, side, side, 0, 0, CLS, CLS);
+    var px = cctx.getImageData(0, 0, CLS, CLS).data, n = CLS * CLS, f = new Float32Array(3 * n);
+    for (var i = 0, j = 0; i < n; i++, j += 4) { f[i] = px[j] / 255; f[i + n] = px[j + 1] / 255; f[i + 2 * n] = px[j + 2] / 255; }
+    var feeds = {}; feeds[health.inputNames[0]] = new ort.Tensor('float32', f, [1, 3, CLS, CLS]);
+    var out = (await health.run(feeds))[health.outputNames[0]].data;
+    b.p = out[0];
+  }
+}
+
 /** Keeps boxes steady between frames: a new box follows the old one it overlaps, and a box missed once stays a moment. */
 function track(found) {
   var next = [];
@@ -141,8 +171,8 @@ function track(found) {
     if (best) {
       best.used = true;
       ['x1', 'y1', 'x2', 'y2'].forEach(function (k) { b[k] = best[k] * 0.5 + b[k] * 0.5; });
-      b.sick = best.sick * 0.6 + (b.cls ? 0.4 : 0);
-    } else b.sick = b.cls;
+      b.sick = b.p === undefined ? best.sick : best.sick * 0.6 + b.p * 0.4;
+    } else b.sick = b.p === undefined ? 0.5 : b.p;
     b.miss = 0; next.push(b);
   });
   tracks.forEach(function (t) { if (!t.used && t.miss < 2) { t.miss += 1; next.push(t); } });
@@ -165,20 +195,23 @@ function draw() {
   ctx.clearRect(0, 0, v.cw, v.ch);
   ctx.lineWidth = 3; ctx.font = '600 13px ' + CFG.font + ', sans-serif'; ctx.textBaseline = 'middle';
   boxes.forEach(function (b) {
-    var sick = b.sick >= 0.5, color = sick ? CFG.diseased : CFG.healthy;
+    var st = state(b), color = st === 'Diseased' ? CFG.diseased : st === 'Healthy' ? CFG.healthy : CFG.unsure;
     // Clamp to the screen so a leaf that fills the view still shows its whole outline and label.
     var x = Math.max(2, b.x1 * v.s + v.ox), y = Math.max(2, b.y1 * v.s + v.oy);
     var w = Math.min(v.cw - 2, b.x2 * v.s + v.ox) - x, h = Math.min(v.ch - 2, b.y2 * v.s + v.oy) - y;
     if (w < 8 || h < 8) return;
     ctx.strokeStyle = color; ctx.globalAlpha = b.miss ? 0.5 : 1;
     roundRect(x, y, w, h, 10); ctx.stroke();
-    var label = NAMES[sick ? 1 : 0] + ' ' + Math.round(b.score * 100) + '%';
+    var label = st === 'Unsure' ? st : st + ' ' + Math.round((st === 'Diseased' ? b.sick : 1 - b.sick) * 100) + '%';
     var tw = ctx.measureText(label).width + 14, ty = y > 26 ? y - 24 : y + 4, tx = Math.min(x, v.cw - tw - 2);
     ctx.fillStyle = color; roundRect(tx, ty, tw, 20, 6); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.fillText(label, tx + 7, ty + 10);
   });
   ctx.globalAlpha = 1;
 }
+
+/** Healthy below 0.4, diseased from 0.6, in between the health model is unsure. */
+function state(b) { return b.sick >= 0.6 ? 'Diseased' : b.sick <= 0.4 ? 'Healthy' : 'Unsure'; }
 
 function roundRect(x, y, w, h, r) {
   r = Math.min(r, w / 2, h / 2);
@@ -193,13 +226,15 @@ async function loop() {
       var p = prepare(), feeds = {};
       feeds[session.inputNames[0]] = p.tensor;
       var out = await session.run(feeds);
-      boxes = track(decode(out[session.outputNames[0]], p));
+      var found = decode(out[session.outputNames[0]], p);
+      await classify(found);
+      boxes = track(found);
       var now = performance.now();
       frames.push(now); while (frames.length && now - frames[0] > 2000) frames.shift();
       if (now - lastStats > 500) {
         lastStats = now;
         var shown = boxes.filter(function (b) { return !b.miss; });
-        send({ type: 'stats', healthy: shown.filter(function (b) { return b.sick < 0.5; }).length, diseased: shown.filter(function (b) { return b.sick >= 0.5; }).length, fps: Math.round(frames.length / 2 * 10) / 10 });
+        send({ type: 'stats', healthy: shown.filter(function (b) { return state(b) === 'Healthy'; }).length, diseased: shown.filter(function (b) { return state(b) === 'Diseased'; }).length, fps: Math.round(frames.length / 2 * 10) / 10 });
       }
     } catch (e) { console.log(e); }
     busy = false;
@@ -220,7 +255,7 @@ canvas.addEventListener('click', function (e) {
   var x2 = Math.min(video.videoWidth, hit.x2 + mw), y2 = Math.min(video.videoHeight, hit.y2 + mh);
   var out = document.createElement('canvas'); out.width = Math.round(x2 - x1); out.height = Math.round(y2 - y1);
   out.getContext('2d').drawImage(video, x1, y1, x2 - x1, y2 - y1, 0, 0, out.width, out.height);
-  send({ type: 'crop', data: out.toDataURL('image/jpeg', 0.92), diseased: hit.sick >= 0.5 });
+  send({ type: 'crop', data: out.toDataURL('image/jpeg', 0.92), diseased: state(hit) === 'Diseased' });
 });
 
 (async function () {
