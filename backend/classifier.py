@@ -57,7 +57,7 @@ GATE_MODEL_FILE = MODELS_DIR / "gate_classifier.tflite"
 GATE_NAMES_FILE = MODELS_DIR / "gate_names.json"
 DECISION_FILE = MODELS_DIR / "decision.json"
 
-MODEL_VERSION = "mobilenetv2-26class-v2"
+MODEL_VERSION = "mobilenetv2-26class-v3"
 
 # Messages shown to the user when a photo is turned away.
 NOT_A_LEAF_MESSAGE = "This doesn't look like a plant leaf. Please photograph a single leaf."
