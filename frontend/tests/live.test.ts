@@ -12,5 +12,5 @@ test('live detector page carries the status colours and the pinned model', () =>
   const html = detectorHtml({ healthy: '#3C7A43', diseased: '#B23A2E', font: 'Plus Jakarta Sans' });
   assert.ok(html.startsWith('<!DOCTYPE html>'));
   assert.ok(html.includes('"healthy":"#3C7A43"') && html.includes('"diseased":"#B23A2E"'));
-  assert.ok(html.includes(LEAF_MODEL_URL) && LEAF_MODEL_URL.includes('@leaf-model-v'));
+  assert.ok(html.includes(LEAF_MODEL_URL) && /@[0-9a-f]{40}\//.test(LEAF_MODEL_URL));
 });
