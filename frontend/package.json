@@ -24,7 +24,8 @@
     "react-native-markdown-display": "^7.0.2",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.31.0",
-    "react-native-view-shot": "6.1.1"
+    "react-native-view-shot": "6.1.1",
+    "react-native-webview": "^14.0.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

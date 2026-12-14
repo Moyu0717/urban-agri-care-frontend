@@ -44,3 +44,15 @@ export async function choosePhoto(source: 'camera' | 'library'): Promise<string 
   new File(asset.uri).copy(file);
   return file.uri;
 }
+
+/** Saves a JPEG data URL (a leaf cut out of the live camera) like a picked photo. Web keeps the data URL. */
+export function saveDataUrlPhoto(dataUrl: string): string {
+  if (typeof document !== 'undefined') return dataUrl;
+  const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+  const dir = new Directory(Paths.document, 'plant-photos');
+  dir.create({ idempotent: true });
+  const file = new File(dir, `${Date.now()}-${Math.random().toString(36).slice(2)}.jpg`);
+  file.create();
+  file.write(base64, { encoding: 'base64' });
+  return file.uri;
+}

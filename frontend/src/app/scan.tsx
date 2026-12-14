@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Banner, Button, Icon, Page, goBack, type IconName } from '../components/Ui';
 import { font, shadow, theme, type, themed } from '../theme';
 import PersistedPhoto from '../components/PersistedPhoto';
@@ -28,7 +28,9 @@ export default function Scan() {
 /** Live: pick a photo, POST it to /diagnose, save the result (and the treatment it carries) and open it. */
 function LiveScan() {
   const { update } = useLocalStore();
-  const [photo, setPhoto] = useState<string | null>(null);
+  // `photo`: a leaf cut out of the live camera, scanned straight away.
+  const { photo: given } = useLocalSearchParams<{ photo?: string }>();
+  const [photo, setPhoto] = useState<string | null>(given ?? null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState('');
   const request = useRef<AbortController | null>(null);
@@ -51,6 +53,9 @@ function LiveScan() {
       setError(cause instanceof ApiError ? cause.message : 'Could not save the result. Please retry.');
     }
   }, [update]);
+
+  const started = useRef(false);
+  useEffect(() => { if (given && !started.current) { started.current = true; void analyse(given); } }, [given, analyse]);
 
   const pick = async (source: 'camera' | 'library') => {
     setError('');
@@ -76,6 +81,7 @@ function LiveScan() {
       {photo && error ? <Button label="Retry" icon="refresh" onPress={() => void analyse(photo)} /> : null}
       <Button label="Take Photo" icon="camera-outline" onPress={() => void pick('camera')} outline={!!(photo && error)} />
       <Button label="Choose from Gallery" icon="images-outline" onPress={() => void pick('library')} outline />
+      {!photo ? <Button label="Live Camera" icon="videocam-outline" onPress={() => router.push('/live')} outline /> : null}
     </View>}
   </Page>;
 }
