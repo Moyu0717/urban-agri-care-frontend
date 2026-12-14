@@ -166,13 +166,16 @@ function draw() {
   ctx.lineWidth = 3; ctx.font = '600 13px ' + CFG.font + ', sans-serif'; ctx.textBaseline = 'middle';
   boxes.forEach(function (b) {
     var sick = b.sick >= 0.5, color = sick ? CFG.diseased : CFG.healthy;
-    var x = b.x1 * v.s + v.ox, y = b.y1 * v.s + v.oy, w = (b.x2 - b.x1) * v.s, h = (b.y2 - b.y1) * v.s;
+    // Clamp to the screen so a leaf that fills the view still shows its whole outline and label.
+    var x = Math.max(2, b.x1 * v.s + v.ox), y = Math.max(2, b.y1 * v.s + v.oy);
+    var w = Math.min(v.cw - 2, b.x2 * v.s + v.ox) - x, h = Math.min(v.ch - 2, b.y2 * v.s + v.oy) - y;
+    if (w < 8 || h < 8) return;
     ctx.strokeStyle = color; ctx.globalAlpha = b.miss ? 0.5 : 1;
     roundRect(x, y, w, h, 10); ctx.stroke();
     var label = NAMES[sick ? 1 : 0] + ' ' + Math.round(b.score * 100) + '%';
-    var tw = ctx.measureText(label).width + 14, ty = y > 26 ? y - 24 : y + 4;
-    ctx.fillStyle = color; roundRect(x, ty, tw, 20, 6); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.fillText(label, x + 7, ty + 10);
+    var tw = ctx.measureText(label).width + 14, ty = y > 26 ? y - 24 : y + 4, tx = Math.min(x, v.cw - tw - 2);
+    ctx.fillStyle = color; roundRect(tx, ty, tw, 20, 6); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.fillText(label, tx + 7, ty + 10);
   });
   ctx.globalAlpha = 1;
 }
