@@ -12,6 +12,19 @@ full TensorFlow (about 100 MB of memory instead of about 750 MB):
   ``disease_class_names.json``.
 * ``crop_classifier.tflite``: MobileNetV2 that names the crop (5 classes, order
   in ``crop_names.json``). It is reported as a cross-check in ``details``.
+* ``gate_classifier.tflite`` (optional): a small MobileNetV2 that answers
+  "supported leaf, another plant's leaf, or not a leaf?" (order in
+  ``gate_names.json``), so a photo of a phone or a face is not given a disease.
+* ``decision.json`` (optional): the thresholds for the checks above and for the
+  "unsupported leaf" (open-set) check, which compares the disease model's
+  feature vector with the average of each class. The disease model then has a
+  second output: those features. All thresholds were chosen on validation photos
+  in the training repo (Workshop-2-AI-Models, Codes/openset.py, train_gate.py,
+  confidence_threshold.py).
+
+When a check fails, :func:`predict_leaf` raises :class:`LowQualityImageError`
+with a message for the user, which the API returns as HTTP 422 and the app
+shows as is.
 
 To update a model, retrain in Keras, then run
 ``python tools/convert_to_tflite.py <model.keras> models/<name>.tflite``.
@@ -34,13 +47,29 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-MODELS_DIR = Path(__file__).resolve().parent / "models"
+# MODELS_DIR can be pointed elsewhere (e.g. for tests) with AGRI_MODELS_DIR.
+MODELS_DIR = Path(os.environ.get("AGRI_MODELS_DIR") or Path(__file__).resolve().parent / "models")
 DISEASE_MODEL_FILE = MODELS_DIR / "disease_classifier.tflite"
 DISEASE_NAMES_FILE = MODELS_DIR / "disease_class_names.json"
 CROP_MODEL_FILE = MODELS_DIR / "crop_classifier.tflite"
 CROP_NAMES_FILE = MODELS_DIR / "crop_names.json"
+GATE_MODEL_FILE = MODELS_DIR / "gate_classifier.tflite"
+GATE_NAMES_FILE = MODELS_DIR / "gate_names.json"
+DECISION_FILE = MODELS_DIR / "decision.json"
 
-MODEL_VERSION = "mobilenetv2-finetuned-29class-v1"
+MODEL_VERSION = "mobilenetv2-26class-v2"
+
+# Messages shown to the user when a photo is turned away.
+NOT_A_LEAF_MESSAGE = "This doesn't look like a plant leaf. Please photograph a single leaf."
+UNSUPPORTED_LEAF_MESSAGE = (
+    "This leaf isn't one of the plants we support (chilli, pepper, potato, rice, tomato)."
+)
+NOT_SURE_MESSAGE = (
+    "We're not sure about this photo. Please retake it in good light, close to one leaf."
+)
+
+# Set USE_LEAF_CHECKS=0 to turn the not-a-leaf / unsupported / not-sure checks off.
+USE_LEAF_CHECKS = os.environ.get("USE_LEAF_CHECKS", "1") != "0"
 
 # Both models take 224x224 RGB input.
 INPUT_SIZE = (224, 224)
@@ -100,24 +129,40 @@ class LowQualityImageError(ValueError):
 
 
 class _TfliteModel:
-    """One LiteRT interpreter; calls are serialised because it is not thread-safe."""
+    """One LiteRT interpreter; calls are serialised because it is not thread-safe.
 
-    def __init__(self, path):
+    A model may have a second output, its feature vector (the disease model, for
+    the unsupported-leaf check). The class probabilities are the smaller output.
+    """
+
+    def __init__(self, path, feature_size=None):
         from ai_edge_litert.interpreter import Interpreter
 
         self._interpreter = Interpreter(model_path=str(path), num_threads=1)
         self._interpreter.allocate_tensors()
         self._input = self._interpreter.get_input_details()[0]["index"]
-        output = self._interpreter.get_output_details()[0]
-        self._output = output["index"]
-        self.num_classes = int(output["shape"][-1])
+        outputs = sorted(self._interpreter.get_output_details(), key=lambda o: int(o["shape"][-1]))
+        self._output = outputs[0]["index"]
+        self.num_classes = int(outputs[0]["shape"][-1])
+        self._features = outputs[-1]["index"] if len(outputs) > 1 else None
         self._lock = threading.Lock()
 
+    @property
+    def has_features(self):
+        return self._features is not None
+
     def __call__(self, batch):
+        return self.run(batch)[0]
+
+    def run(self, batch):
+        """(probabilities, features or None) for one image."""
         with self._lock:
             self._interpreter.set_tensor(self._input, batch)
             self._interpreter.invoke()
-            return self._interpreter.get_tensor(self._output)[0].copy()
+            probs = self._interpreter.get_tensor(self._output)[0].copy()
+            feats = (self._interpreter.get_tensor(self._features)[0].copy()
+                     if self._features is not None else None)
+            return probs, feats
 
 
 _lock = threading.Lock()
@@ -152,11 +197,30 @@ def _load_models():
             crop_names = _read_names(CROP_NAMES_FILE)
             crop_model = _TfliteModel(CROP_MODEL_FILE)
 
+        decision = _read_names(DECISION_FILE) if DECISION_FILE.exists() else {}
+        gate_model = gate_names = None
+        if decision.get("use_gate") and GATE_MODEL_FILE.exists():
+            gate_names = _read_names(GATE_NAMES_FILE)
+            gate_model = _TfliteModel(GATE_MODEL_FILE)
+        openset = None
+        if decision.get("use_openset") and disease_model.has_features:
+            o = decision["openset"]
+            if o["classes"] != disease_names:
+                raise RuntimeError("decision.json open-set classes do not match the disease model.")
+            openset = {
+                "centroids": np.asarray(o["centroids"], dtype=np.float32),
+                "thresholds": np.asarray(o["thresholds"], dtype=np.float32),
+            }
+
         _state.update(
             disease_model=disease_model,
             disease_names=disease_names,
             crop_model=crop_model,
             crop_names=crop_names,
+            gate_model=gate_model,
+            gate_names=gate_names,
+            decision=decision,
+            openset=openset,
         )
         return _state
 
@@ -168,6 +232,8 @@ def warm_up():
     state["disease_model"](dummy)
     if state["crop_model"] is not None:
         state["crop_model"](dummy)
+    if state["gate_model"] is not None:
+        state["gate_model"](dummy)
 
 
 def _preprocess(image_bytes):
@@ -211,8 +277,22 @@ def predict_leaf(image_bytes):
 
     batch = _preprocess(image_bytes)
     state = _load_models()
+    decision = state["decision"]
+    checks = {}
 
-    probs = state["disease_model"](batch)
+    # 1. Is it a leaf we support at all?
+    if USE_LEAF_CHECKS and state["gate_model"] is not None:
+        gate_probs = state["gate_model"](batch)
+        gate_names = state["gate_names"]
+        not_supported = 1.0 - float(gate_probs[gate_names.index("supported_leaf")])
+        checks["gate"] = {n: round(float(p), 4) for n, p in zip(gate_names, gate_probs)}
+        if not_supported >= float(decision["gate"]["threshold_not_supported"]):
+            kind = gate_names[int(np.argmax(gate_probs))]
+            if kind == "not_leaf":
+                raise LowQualityImageError(NOT_A_LEAF_MESSAGE)
+            raise LowQualityImageError(UNSUPPORTED_LEAF_MESSAGE)
+
+    probs, features = state["disease_model"].run(batch)
     order = np.argsort(probs)[::-1]
     names = state["disease_names"]
 
@@ -224,7 +304,24 @@ def predict_leaf(image_bytes):
         for i in order[:TOP_K]
     ]
     best = top[0]
+
+    # 2. Is it close enough to the leaves of the class the model picked?
+    if USE_LEAF_CHECKS and state["openset"] is not None and features is not None:
+        f = features / (np.linalg.norm(features) + 1e-12)
+        k = int(order[0])
+        distance = 1.0 - float(np.dot(f, state["openset"]["centroids"][k]))
+        checks["openset_distance"] = round(distance, 4)
+        if distance > float(state["openset"]["thresholds"][k]):
+            raise LowQualityImageError(UNSUPPORTED_LEAF_MESSAGE)
+
+    # 3. Is the model sure enough?
+    min_conf = decision.get("confidence_threshold") if USE_LEAF_CHECKS else None
+    if min_conf is not None and best["confidence"] < float(min_conf):
+        raise LowQualityImageError(NOT_SURE_MESSAGE)
+
     details = {"method": "tflite-mobilenetv2", "top_predictions": top}
+    if checks:
+        details["checks"] = checks
 
     if state["crop_model"] is not None:
         crop_probs = state["crop_model"](batch)
