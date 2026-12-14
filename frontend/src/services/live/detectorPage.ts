@@ -8,7 +8,7 @@
  */
 
 /** Pinned to the commit that added the model, so the cached file never changes under the app. */
-export const LEAF_MODEL_URL = 'https://cdn.jsdelivr.net/gh/Moyu0717/urban-agri-care-frontend@23e82a8a2fa19078086d6ffb7bac7e7d8726982d/frontend/assets/models/leaf-detector.onnx';
+export const LEAF_MODEL_URL = 'https://cdn.jsdelivr.net/gh/Moyu0717/urban-agri-care-frontend@17fef18e63c3047831d5d5fef23bb4e789d756dc/frontend/assets/models/leaf-detector.onnx';
 export const ORT_URL = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.webgpu.min.js';
 
 export type DetectorMessage =
