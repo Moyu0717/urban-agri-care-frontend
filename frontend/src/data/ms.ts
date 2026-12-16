@@ -35,16 +35,20 @@ export const ms: Record<string, string> = {
   'Language: English': 'Bahasa: English', 'Bahasa: Bahasa Melayu': 'Bahasa: Bahasa Melayu',
 
   // Weather
-  'Rain expected: you can skip this': 'Hujan dijangka: boleh langkau', '{temp}°C · {rain} mm rain · {humidity}% humid': '{temp}°C · hujan {rain} mm · lembap {humidity}%',
+  'Rain forecast today: you can skip this': 'Ramalan hujan hari ini: boleh langkau',
   'tap for 3 days': 'tekan untuk 3 hari', '{place} (location off)': '{place} (lokasi dimatikan)', 'Your area': 'Kawasan anda', 'Kuala Lumpur': 'Kuala Lumpur',
   'your plants': 'pokok anda', '{a} and {b}': '{a} dan {b}',
-  'About {mm} mm of rain: skip watering today. Humid too ({h}%), so fungus can spread: check {who} for new spots.': 'Hujan kira-kira {mm} mm: tak perlu siram hari ini. Udara juga lembap ({h}%), kulat mudah merebak: periksa {who} untuk bintik baharu.',
-  'About {mm} mm of rain expected: skip watering today.': 'Hujan kira-kira {mm} mm dijangka: tak perlu siram hari ini.',
-  'Humid day ({h}%): high fungus risk. Check {who} for new spots and keep the leaves dry.': 'Hari lembap ({h}%): risiko kulat tinggi. Periksa {who} untuk bintik baharu dan pastikan daun kering.',
   'Hot day ({t}°C): water early in the morning at the base.': 'Hari panas ({t}°C): siram awal pagi di pangkal pokok.',
   'Normal day: follow your care steps as planned.': 'Hari biasa: ikut langkah rawatan seperti dirancang.',
   "Humid day: high fungus risk. Check {plant}'s leaves for new spots.": 'Hari lembap: risiko kulat tinggi. Periksa daun {plant} untuk bintik baharu.',
 
+  'Now: {temp}°C · {humidity}% humid · {sky}': 'Sekarang: {temp}°C · lembap {humidity}% · {sky}',
+  'Today: up to {temp}°C · {rain} mm rain · {humidity}% humid': 'Hari ini: hingga {temp}°C · hujan {rain} mm · lembap {humidity}%',
+  'Chance of rain in the next 3 hours: {pct}%': 'Peluang hujan dalam 3 jam lagi: {pct}%',
+  'Thunderstorm': 'Ribut petir', 'Raining': 'Sedang hujan', 'Foggy': 'Berkabus', 'Cloudy, not raining': 'Mendung, tidak hujan', 'Mostly clear': 'Kebanyakannya cerah', 'Clear': 'Cerah',
+  "Today's forecast: about {mm} mm of rain in total, so skip watering. The air stays very humid (average {h}%), so fungus can spread: check {who} for new spots.": 'Ramalan hari ini: jumlah hujan kira-kira {mm} mm, jadi tak perlu siram. Udara kekal sangat lembap (purata {h}%), kulat mudah merebak: periksa {who} untuk bintik baharu.',
+  "Today's forecast: about {mm} mm of rain in total, so skip watering.": 'Ramalan hari ini: jumlah hujan kira-kira {mm} mm, jadi tak perlu siram.',
+  'Very humid today (average {h}%): high fungus risk. Check {who} for new spots and keep the leaves dry.': 'Sangat lembap hari ini (purata {h}%): risiko kulat tinggi. Periksa {who} untuk bintik baharu dan pastikan daun kering.',
   // Scan
   'Scan Leaf': 'Imbas Daun', 'Analyzing Leaf': 'Menganalisis Daun', 'Take Photo': 'Ambil Gambar', 'Choose from Gallery': 'Pilih dari Galeri', 'Scan Another Leaf': 'Imbas Daun Lain',
   'Pick one sick leaf': 'Pilih satu daun yang sakit', 'The one with the clearest spots': 'Yang bintiknya paling jelas',

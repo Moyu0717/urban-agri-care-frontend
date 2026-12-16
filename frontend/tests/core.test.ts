@@ -388,3 +388,16 @@ test('progress report: one self-contained page with scans, before/after, care an
   assert.ok(!html.includes('file:///'), 'no phone file paths in the PDF');
   assert.throws(() => buildReportHtml(data, 'missing', {}));
 });
+test('weather card: the weather right now is kept apart from the day forecast', async () => {
+  const { adaptForecast, describeCode, weatherSignature } = await import('../src/services/weather/advice');
+  const daily = { time: ['2026-12-16'], precipitation_sum: [13.9], precipitation_probability_max: [93], relative_humidity_2m_mean: [89], temperature_2m_max: [32], weather_code: [95] };
+  const evening = adaptForecast({ current: { time: '2026-12-16T20:15', temperature_2m: 26.6, relative_humidity_2m: 96, precipitation: 0, weather_code: 3 }, hourly: { precipitation_probability: [86, 65, 38] }, daily }, 'Your area', false);
+  assert.deepEqual(evening.now, { time: '2026-12-16T20:15', temp: 26.6, humidity: 96, rainingMm: 0, code: 3, rainChanceSoon: 86 });
+  // A thunderstorm day that is dry right now reads "Cloudy, not raining", not a rain icon.
+  assert.deepEqual(describeCode(3, 0), { label: 'Cloudy, not raining', icon: 'cloudy' });
+  assert.equal(describeCode(3, 0.4).icon, 'rainy');
+  assert.equal(describeCode(95).icon, 'thunder');
+  assert.equal(adaptForecast({ daily }, 'x', true).now, undefined);
+  // Reminders are re-set only when the rainy or humid days change.
+  assert.equal(weatherSignature(evening), weatherSignature(adaptForecast({ daily }, 'x', true)));
+});

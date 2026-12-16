@@ -3,7 +3,22 @@ import { t } from '../../i18n';
 
 /** One day of the Open-Meteo forecast. */
 export type WeatherDay = { date: string; rainMm: number; rainChance: number; humidity: number; tempMax: number; code: number };
-export type Forecast = { fetchedAt: string; place: string; approximate: boolean; days: WeatherDay[] };
+/** The weather right now (Open-Meteo "current", updated every 15 minutes), and the rain chance in the next 3 hours. */
+export type WeatherNow = { time: string; temp: number; humidity: number; rainingMm: number; code: number; rainChanceSoon: number };
+export type Forecast = { fetchedAt: string; place: string; approximate: boolean; days: WeatherDay[]; now?: WeatherNow };
+
+/** WMO weather code -> a short description and icon. */
+export function describeCode(code: number, rainingMm = 0): { label: string; icon: 'rainy' | 'sunny' | 'cloudy' | 'thunder' } {
+  if (code >= 95) return { label: 'Thunderstorm', icon: 'thunder' };
+  if (rainingMm > 0 || (code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return { label: 'Raining', icon: 'rainy' };
+  if (code === 45 || code === 48) return { label: 'Foggy', icon: 'cloudy' };
+  if (code >= 2) return { label: 'Cloudy, not raining', icon: 'cloudy' };
+  return { label: code === 1 ? 'Mostly clear' : 'Clear', icon: 'sunny' };
+}
+
+/** The days that change reminders (rainy or humid), so reminders are re-set only when these change. */
+export const weatherSignature = (forecast: Forecast | null | undefined) =>
+  (forecast?.days ?? []).map((day) => `${day.date}:${rainyDay(day) ? 'r' : ''}${fungusRisk(day) ? 'f' : ''}`).join(',');
 
 /** Rain that waters the plants for you: skip that day's watering. */
 export const RAIN_SKIP_MM = 5;
@@ -25,9 +40,9 @@ export function adviceFor(day: WeatherDay, plantNames: string[]): { icon: 'rainy
   const who = plantNames.length === 0 ? t('your plants') : plantNames.length === 1 ? plantNames[0] : t('{a} and {b}', { a: plantNames.slice(0, -1).join(', '), b: plantNames[plantNames.length - 1] });
   const rain = rainyDay(day);
   const fungus = fungusRisk(day);
-  if (rain && fungus) return { icon: 'rainy', warn: true, text: t('About {mm} mm of rain: skip watering today. Humid too ({h}%), so fungus can spread: check {who} for new spots.', { mm: Math.round(day.rainMm), h: Math.round(day.humidity), who }) };
-  if (rain) return { icon: 'rainy', warn: false, text: t('About {mm} mm of rain expected: skip watering today.', { mm: Math.round(day.rainMm) }) };
-  if (fungus) return { icon: 'water', warn: true, text: t('Humid day ({h}%): high fungus risk. Check {who} for new spots and keep the leaves dry.', { h: Math.round(day.humidity), who }) };
+  if (rain && fungus) return { icon: 'rainy', warn: true, text: t("Today's forecast: about {mm} mm of rain in total, so skip watering. The air stays very humid (average {h}%), so fungus can spread: check {who} for new spots.", { mm: Math.round(day.rainMm), h: Math.round(day.humidity), who }) };
+  if (rain) return { icon: 'rainy', warn: false, text: t("Today's forecast: about {mm} mm of rain in total, so skip watering.", { mm: Math.round(day.rainMm) }) };
+  if (fungus) return { icon: 'water', warn: true, text: t('Very humid today (average {h}%): high fungus risk. Check {who} for new spots and keep the leaves dry.', { h: Math.round(day.humidity), who }) };
   if (day.tempMax >= 33) return { icon: 'sunny', warn: false, text: t('Hot day ({t}°C): water early in the morning at the base.', { t: Math.round(day.tempMax) }) };
   return { icon: day.rainChance >= 50 ? 'cloudy' : 'sunny', warn: false, text: t('Normal day: follow your care steps as planned.') };
 }
@@ -39,14 +54,21 @@ export function adaptForecast(value: unknown, place: string, approximate: boolea
   const time = list('time');
   if (!time || !time.every((t) => typeof t === 'string')) throw new Error('Weather answer has no days.');
   const num = (key: string, i: number) => { const v = list(key)?.[i]; return typeof v === 'number' && Number.isFinite(v) ? v : 0; };
+  const current = (value as { current?: Record<string, unknown> } | null)?.current;
+  const hourly = (value as { hourly?: Record<string, unknown> } | null)?.hourly;
+  const cur = (key: string) => { const v = current?.[key]; return typeof v === 'number' && Number.isFinite(v) ? v : undefined; };
+  const soon = Array.isArray(hourly?.precipitation_probability) ? (hourly!.precipitation_probability as unknown[]).slice(0, 3).filter((v): v is number => typeof v === 'number') : [];
+  const nowValue: WeatherNow | undefined = current && cur('temperature_2m') !== undefined && cur('relative_humidity_2m') !== undefined
+    ? { time: typeof current.time === 'string' ? current.time : '', temp: cur('temperature_2m')!, humidity: cur('relative_humidity_2m')!, rainingMm: cur('precipitation') ?? 0, code: cur('weather_code') ?? 0, rainChanceSoon: soon.length ? Math.max(...soon) : 0 }
+    : undefined;
   const days = (time as string[]).map((date, i) => ({ date, rainMm: num('precipitation_sum', i), rainChance: num('precipitation_probability_max', i), humidity: num('relative_humidity_2m_mean', i), tempMax: num('temperature_2m_max', i), code: num('weather_code', i) }));
-  return { fetchedAt: now.toISOString(), place, approximate, days };
+  return { fetchedAt: now.toISOString(), place, approximate, days, ...(nowValue ? { now: nowValue } : {}) };
 }
 
 export function forecastUrl(latitude: number, longitude: number) {
   // Rounded to about 1 km: enough for the weather, and the exact position never leaves the phone.
   const lat = latitude.toFixed(2); const lon = longitude.toFixed(2);
-  return `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=precipitation_sum,precipitation_probability_max,relative_humidity_2m_mean,temperature_2m_max,weather_code&timezone=auto&forecast_days=7`;
+  return `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,precipitation,weather_code&hourly=precipitation_probability&forecast_hours=3&daily=precipitation_sum,precipitation_probability_max,relative_humidity_2m_mean,temperature_2m_max,weather_code&timezone=auto&forecast_days=7`;
 }
 
 /**
