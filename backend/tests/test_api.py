@@ -79,3 +79,72 @@ def test_real_leaves():
             if r.status_code == 200 and r.json()["label"] == classifier.MODEL_TO_TREATMENT_LABEL[d.name]:
                 right += 1
     assert tried and right / tried >= 0.85, f"{right}/{tried}"
+
+
+# --- Leaves of other plants: name only (plant_id.py) ---------------------------
+
+import plant_id  # noqa: E402
+
+
+def _unsupported(monkeypatch, plant):
+    def raise_unsupported(_):
+        raise classifier.UnsupportedLeafError(classifier.UNSUPPORTED_LEAF_MESSAGE)
+    monkeypatch.setattr(main, "diagnose_image", raise_unsupported)
+    monkeypatch.setattr(main, "identify_plant", lambda _: plant)
+    return post(jpeg())
+
+
+def test_other_plant_leaf_gets_its_name_only(monkeypatch):
+    r = _unsupported(monkeypatch, {"is_leaf": True, "common_name": "Mango", "scientific_name": "Mangifera indica",
+                                   "family": "Anacardiaceae", "confidence": "high", "score": 0.83,
+                                   "source": "plantnet"})
+    assert r.status_code == 422
+    body = r.json()
+    assert body["supported"] is False
+    assert body["plant"]["common_name"] == "Mango"
+    assert "Mango" in body["detail"] and "Mangifera indica" in body["detail"]
+    assert "treatment" not in body and "label" not in body
+
+
+def test_other_plant_that_is_not_a_plant_is_still_rejected(monkeypatch):
+    r = _unsupported(monkeypatch, {"is_leaf": False, "common_name": "", "scientific_name": "", "confidence": "low"})
+    assert r.status_code == 422 and r.json()["detail"] == classifier.NOT_A_LEAF_MESSAGE
+    assert "plant" not in r.json()
+
+
+def test_one_of_our_crops_is_never_shown_as_another_plant(monkeypatch):
+    for common, scientific in [("Tomato", "Solanum lycopersicum"), ("Garden pepper", "Capsicum annuum"),
+                               ("Potato", "Solanum tuberosum"), ("Asian rice", "Oryza sativa")]:
+        r = _unsupported(monkeypatch, {"is_leaf": True, "common_name": common, "scientific_name": scientific,
+                                       "confidence": "high"})
+        assert r.status_code == 422 and r.json()["detail"] == classifier.NOT_SURE_MESSAGE, common
+        assert "plant" not in r.json()
+
+
+def test_our_crop_as_a_runner_up_still_means_retake(monkeypatch):
+    r = _unsupported(monkeypatch, {"is_leaf": True, "common_name": "Black nightshade", "scientific_name": "Solanum nigrum",
+                                   "confidence": "medium", "candidates": "Solanum nigrum | Solanum lycopersicum Tomato"})
+    assert r.status_code == 422 and r.json()["detail"] == classifier.NOT_SURE_MESSAGE
+
+
+def test_without_plantnet_the_old_message_stays(monkeypatch):
+    r = _unsupported(monkeypatch, None)
+    assert r.status_code == 422 and r.json()["detail"] == classifier.UNSUPPORTED_LEAF_MESSAGE
+
+
+def test_identify_plant_is_off_without_a_key(monkeypatch):
+    monkeypatch.delenv("PLANTNET_API_KEY", raising=False)
+    assert plant_id.identify_plant(jpeg()) is None
+
+
+def test_parse_plantnet_response():
+    data = {"results": [{"score": 0.71, "species": {"scientificNameWithoutAuthor": "Mangifera indica",
+                                                   "commonNames": ["mango", "Mango tree"],
+                                                   "family": {"scientificNameWithoutAuthor": "Anacardiaceae"}}}]}
+    answer = plant_id.parse_response(data)
+    assert answer["common_name"] == "Mango" and answer["confidence"] == "high"
+    assert answer["family"] == "Anacardiaceae"
+    assert "Mangifera indica" in answer["candidates"]
+    weak = plant_id.parse_response({"results": [{"score": 0.03, "species": {"scientificNameWithoutAuthor": "X y"}}]})
+    assert weak["common_name"] == ""
+    assert plant_id.parse_response({"results": []}) is None

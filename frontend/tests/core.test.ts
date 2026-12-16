@@ -268,3 +268,16 @@ test('guidance cleans up AI Markdown: title, numbered headings, tables, notes an
   assert.ok(!JSON.stringify(parts).includes('**') && !JSON.stringify(parts).includes('|') && !JSON.stringify(parts).includes('---'));
   assert.deepEqual(splitStep('Water at the base'), { text: 'Water at the base' });
 });
+
+test('a 422 for another plant carries its name only', async () => {
+  const { errorForStatus, errorPlant } = await import('../src/services/api/client');
+  const raw = '{"detail":"This looks like a Mango leaf.","supported":false,"plant":{"common_name":"Mango","scientific_name":"Mangifera indica","family":"Anacardiaceae","confidence":"high"}}';
+  const plant = errorPlant(raw);
+  assert.deepEqual(plant, { commonName: 'Mango', scientificName: 'Mangifera indica', family: 'Anacardiaceae', confidence: 'high' });
+  const error = errorForStatus(422, 'This looks like a Mango leaf.', plant);
+  assert.equal(error.code, 'image');
+  assert.equal(error.plant?.commonName, 'Mango');
+  assert.equal(errorPlant('{"detail":"This doesn\'t look like a plant leaf."}'), undefined);
+  assert.equal(errorPlant('<html>'), undefined);
+  assert.equal(errorForStatus(500, 'x', plant).plant, undefined);
+});

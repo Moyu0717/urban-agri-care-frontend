@@ -1,6 +1,20 @@
 export type ApiErrorCode = 'configuration' | 'timeout' | 'network' | 'missing' | 'image' | 'unavailable' | 'server' | 'http' | 'non-json' | 'format' | 'cancelled';
+/** A leaf outside the supported crops, named by the backend (Pl@ntNet). Name only: no diagnosis, care or saving. */
+export type OtherPlant = { commonName: string; scientificName: string; family: string; confidence: 'high' | 'medium' | 'low' };
+
 export class ApiError extends Error {
-  constructor(public code: ApiErrorCode, message: string, public status?: number) { super(message); }
+  constructor(public code: ApiErrorCode, message: string, public status?: number, public plant?: OtherPlant) { super(message); }
+}
+
+/** The `plant` the backend adds to a 422 when it could name a leaf it does not diagnose. */
+export function errorPlant(raw: string): OtherPlant | undefined {
+  try {
+    const plant = (JSON.parse(raw) as { plant?: Record<string, unknown> }).plant;
+    if (!plant || typeof plant.common_name !== 'string' || !plant.common_name.trim()) return undefined;
+    const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+    const confidence = plant.confidence === 'high' || plant.confidence === 'medium' ? plant.confidence : 'low';
+    return { commonName: plant.common_name.trim(), scientificName: text(plant.scientific_name), family: text(plant.family), confidence };
+  } catch { return undefined; }
 }
 
 export const apiBaseUrl = process.env.EXPO_PUBLIC_API_BASE_URL?.replace(/\/$/, '') ?? '';
@@ -18,9 +32,9 @@ export function errorDetail(raw: string): string | undefined {
 }
 
 /** Maps a failed backend status to an error code. 400/413/415/422 are about the uploaded image. */
-export function errorForStatus(status: number, detail?: string): ApiError {
+export function errorForStatus(status: number, detail?: string, plant?: OtherPlant): ApiError {
   if (status === 404) return new ApiError('missing', detail ?? 'No matching record was found.', 404);
-  if ([400, 413, 415, 422].includes(status)) return new ApiError('image', detail ?? 'The photo could not be analysed.', status);
+  if ([400, 413, 415, 422].includes(status)) return new ApiError('image', detail ?? 'The photo could not be analysed.', status, status === 422 ? plant : undefined);
   if (status === 503) return new ApiError('unavailable', detail ?? 'The service is not available right now.', 503);
   return new ApiError(status >= 500 ? 'server' : 'http', detail ?? `Backend returned HTTP ${status}.`, status);
 }
@@ -58,7 +72,7 @@ export async function requestJson(path: string, init: RequestInit = {}, signal?:
   try {
     const response = await fetch(`${apiBaseUrl}${path}`, { ...init, signal: controller.signal });
     const raw = await response.text();
-    if (!response.ok) throw errorForStatus(response.status, errorDetail(raw));
+    if (!response.ok) throw errorForStatus(response.status, errorDetail(raw), errorPlant(raw));
     try { return JSON.parse(raw); } catch { throw new ApiError('non-json', 'Backend returned a non-JSON response.'); }
   } catch (error) {
     console.error('[api] fetch failed:', `${apiBaseUrl}${path}`, error);

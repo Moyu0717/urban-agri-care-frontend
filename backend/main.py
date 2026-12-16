@@ -1,6 +1,7 @@
 
 import io
 import json
+import re
 from pathlib import Path
 import os
 from openai import OpenAI
@@ -8,15 +9,20 @@ from pydantic import BaseModel
 from dotenv import load_dotenv
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from PIL import Image, UnidentifiedImageError
 
 from services import (
     DiagnosisUnavailableError,
     InvalidPredictionError,
     LowQualityImageError,
+    UnsupportedLeafError,
     diagnose_image,
 )
+from classifier import NOT_A_LEAF_MESSAGE, NOT_SURE_MESSAGE
+from plant_id import identify_plant
 
 load_dotenv()
 
@@ -134,6 +140,9 @@ async def diagnose_leaf(
 
     try:
         diagnosis = diagnose_image(image_bytes)
+    except UnsupportedLeafError as error:
+        # A leaf, but not of a plant we diagnose: try to at least name it.
+        return await unsupported_leaf_response(image_bytes, str(error))
     except LowQualityImageError as error:
         raise HTTPException(
             status_code=422,
@@ -174,7 +183,62 @@ async def diagnose_leaf(
         )
     }
     
-    # Sujay's Generative AI Integration
+
+
+# Names that mean "one of our own crops" (common or scientific).
+SUPPORTED_CROP_WORDS = re.compile(
+    r"\b(chil+i|chile|bell pepper|sweet pepper|capsicum|potato|rice|paddy|tomato|"
+    r"solanum lycopersicum|solanum tuberosum|oryza)\b",
+    re.I,
+)
+
+
+async def unsupported_leaf_response(image_bytes, fallback_message):
+    """HTTP 422 for a leaf outside the supported classes.
+
+    ``detail`` stays a plain sentence, so older app builds still show it; when
+    the plant could be named it says which plant, and ``plant`` carries the
+    name for the app's "other plant" card. Nothing else (no disease, no care).
+    Only photos the leaf checks already turned away as "not a supported leaf"
+    get here; the 26 supported classes and their thresholds are unchanged.
+    """
+    plant = await run_in_threadpool(identify_plant, image_bytes)
+
+    if plant is not None and not plant["is_leaf"]:
+        return JSONResponse(status_code=422, content={"detail": NOT_A_LEAF_MESSAGE, "supported": False})
+
+    if plant is None or not plant["common_name"]:
+        return JSONResponse(status_code=422, content={"detail": fallback_message, "supported": False})
+
+    name = plant["common_name"]
+    names = f"{name} {plant['scientific_name']} {plant.get('candidates', '')}"
+    if SUPPORTED_CROP_WORDS.search(names):
+        # One of our own crops is among Pl@ntNet's top answers: never call it
+        # "another plant", ask for a clearer photo instead.
+        return JSONResponse(status_code=422, content={"detail": NOT_SURE_MESSAGE, "supported": False})
+
+    scientific = f" ({plant['scientific_name']})" if plant["scientific_name"] else ""
+    return JSONResponse(
+        status_code=422,
+        content={
+            "detail": (
+                f"This looks like {'an' if name[:1].lower() in 'aeiou' else 'a'} {name} leaf{scientific}. It isn't one of the plants we "
+                "diagnose (chilli, pepper, potato, rice, tomato), so we can only tell you its name."
+            ),
+            "supported": False,
+            "plant": {
+                "common_name": name,
+                "scientific_name": plant["scientific_name"],
+                "family": plant.get("family", ""),
+                "confidence": plant["confidence"],
+                "score": plant.get("score"),
+                "source": plant.get("source"),
+            },
+        },
+    )
+
+
+# Sujay's Generative AI Integration
 client = OpenAI(
     api_key=os.environ.get("GROQ_API_KEY") or "GROQ_API_KEY-not-set",
     base_url="https://api.groq.com/openai/v1"
