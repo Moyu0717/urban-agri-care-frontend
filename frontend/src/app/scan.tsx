@@ -46,11 +46,11 @@ function LiveScan() {
       await update((data) => ({ ...data, diagnoses: [...data.diagnoses, diagnosis], guidance: guidance ? [...data.guidance.filter((item) => item.id !== guidance.id), guidance] : data.guidance }));
       if (!controller.signal.aborted) router.replace({ pathname: '/result', params: { id: diagnosis.id } });
     } catch (cause) {
-      console.error('[scan] save/navigate failed:', cause);
       if (controller.signal.aborted) return;
       setRunning(false);
       // A leaf of a plant we don't diagnose: show its name only. Nothing is saved.
       if (cause instanceof ApiError && cause.plant) { setOtherPlant(cause.plant); return; }
+      if (!(cause instanceof ApiError && cause.code === 'image')) console.error('[scan] save/navigate failed:', cause);
       setError(cause instanceof ApiError ? cause.message : 'Could not save the result. Please retry.');
     }
   }, [update]);
@@ -87,6 +87,7 @@ function LiveScan() {
 /** A leaf outside the 26 supported classes: its name only, with no diagnosis, care, saving or journal. */
 function OtherPlantCard({ plant }: { plant: OtherPlant }) {
   const sure = plant.confidence === 'high' ? 'Likely match' : plant.confidence === 'medium' ? 'Possible match' : 'Best guess';
+  const percent = (score?: number) => (score === undefined ? '' : ` · ${Math.round(score * 100)}%`);
   return <Card style={s.other}>
     <View style={s.otherHead}>
       <View style={s.tipIcon}><Icon name="leaf-outline" size={22} /></View>
@@ -94,7 +95,11 @@ function OtherPlantCard({ plant }: { plant: OtherPlant }) {
     </View>
     <Text style={s.otherName} accessibilityRole="header">{plant.commonName}</Text>
     {plant.scientificName ? <Text style={s.otherSci}>{plant.scientificName}{plant.family ? ` · ${plant.family}` : ''}</Text> : null}
-    <View style={{ flexDirection: 'row', marginTop: 10 }}><Pill label={sure} tone={plant.confidence === 'low' ? 'warn' : 'green'} icon="search-outline" /></View>
+    <View style={{ flexDirection: 'row', marginTop: 10 }}><Pill label={`${sure}${percent(plant.score)}`} tone={plant.confidence === 'high' ? 'green' : 'warn'} icon="search-outline" /></View>
+    {plant.confidence !== 'high' && plant.alternatives.length ? <View style={s.otherAlts}>
+      <Text style={s.otherKicker}>It could also be</Text>
+      {plant.alternatives.map((alt) => <Text key={alt.commonName} style={s.otherAlt}>{alt.commonName}{alt.scientificName && alt.scientificName !== alt.commonName ? <Text style={s.otherSciInline}> ({alt.scientificName})</Text> : null}{percent(alt.score)}</Text>)}
+    </View> : null}
     <Text style={s.otherNote}>We can only name this plant. Disease checks, care tips and saving are for chilli, pepper, potato, rice and tomato leaves.</Text>
   </Card>;
 }
@@ -136,5 +141,8 @@ const s = themed(() => StyleSheet.create({
   otherKicker: { fontFamily: font.semibold, fontSize: type.small, color: theme.muted },
   otherName: { fontFamily: font.bold, fontSize: type.display, color: theme.text },
   otherSci: { fontFamily: font.regular, fontStyle: 'italic', fontSize: type.body, color: theme.muted },
+  otherAlts: { marginTop: 12, gap: 4 },
+  otherAlt: { fontFamily: font.semibold, fontSize: type.body, color: theme.text },
+  otherSciInline: { fontFamily: font.regular, fontStyle: 'italic', color: theme.muted },
   otherNote: { fontFamily: font.regular, fontSize: type.small, color: theme.muted, marginTop: 12 },
 }));

@@ -32,6 +32,7 @@ MAX_SIDE = 1280  # Pl@ntNet scales the smaller side to 1280 px anyway.
 
 # Below this score Pl@ntNet is only guessing, so no name is shown.
 MIN_SCORE = float(os.environ.get("PLANTNET_MIN_SCORE", "0.10"))
+MIN_ALTERNATIVE_SCORE = 0.05
 
 
 def enabled():
@@ -50,7 +51,15 @@ def _jpeg(image_bytes):
 
 
 def _confidence(score):
-    return "high" if score >= 0.5 else "medium" if score >= 0.2 else "low"
+    return "high" if score >= 0.6 else "medium" if score >= 0.3 else "low"
+
+
+def _names(result):
+    species = result.get("species") or {}
+    scientific = (species.get("scientificNameWithoutAuthor") or "").strip()
+    commons = [n.strip() for n in species.get("commonNames") or [] if isinstance(n, str) and n.strip()]
+    name = commons[0] if commons else scientific
+    return name[:1].upper() + name[1:], scientific
 
 
 def parse_response(data):
@@ -73,10 +82,20 @@ def parse_response(data):
     if score < MIN_SCORE or not (common_names or scientific):
         return {"is_leaf": True, "common_name": "", "scientific_name": "", "confidence": "low", "score": score,
                 "candidates": candidates}
-    name = common_names[0] if common_names else scientific
+    name, _ = _names(best)
+    # Pl@ntNet's next guesses, shown when it is not sure of the first one.
+    alternatives = []
+    for r in results[1:3]:
+        if not isinstance(r, dict) or float(r.get("score") or 0.0) < MIN_ALTERNATIVE_SCORE:
+            continue
+        alt_name, alt_scientific = _names(r)
+        if alt_name and alt_name != name:
+            alternatives.append({"common_name": alt_name, "scientific_name": alt_scientific,
+                                 "score": round(float(r["score"]), 4)})
     return {
         "is_leaf": True,
-        "common_name": name[:1].upper() + name[1:],
+        "common_name": name,
+        "alternatives": alternatives,
         "scientific_name": scientific,
         "family": ((species.get("family") or {}).get("scientificNameWithoutAuthor") or "").strip(),
         "confidence": _confidence(score),
