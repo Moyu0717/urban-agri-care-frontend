@@ -7,3 +7,4 @@ pydantic
 python-dotenv
 numpy
 ai-edge-litert==2.4.0
+httpx

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { Banner, Button, Icon, Page, goBack, type IconName } from '../components/Ui';
+import { Banner, Button, Card, Icon, Page, Pill, goBack, type IconName } from '../components/Ui';
 import { font, shadow, theme, type, themed } from '../theme';
 import PersistedPhoto from '../components/PersistedPhoto';
 import PlantGrowthLoader from '../components/PlantGrowthLoader';
-import { ApiError, apiMode } from '../services/api/client';
+import { ApiError, apiMode, type OtherPlant } from '../services/api/client';
 import { diagnosePhoto, toDiagnosis } from '../services/api/diagnose';
 import { uid } from '../services/plants/resolve';
 import { choosePhoto } from '../services/storage/photos';
@@ -31,6 +31,7 @@ function LiveScan() {
   const [photo, setPhoto] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState('');
+  const [otherPlant, setOtherPlant] = useState<OtherPlant | null>(null);
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
 
@@ -38,7 +39,7 @@ function LiveScan() {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
-    setError(''); setRunning(true);
+    setError(''); setOtherPlant(null); setRunning(true);
     try {
       const result = await diagnosePhoto(uri, controller.signal);
       const { diagnosis, guidance } = toDiagnosis(result, uid('scan'), uri);
@@ -48,12 +49,14 @@ function LiveScan() {
       console.error('[scan] save/navigate failed:', cause);
       if (controller.signal.aborted) return;
       setRunning(false);
+      // A leaf of a plant we don't diagnose: show its name only. Nothing is saved.
+      if (cause instanceof ApiError && cause.plant) { setOtherPlant(cause.plant); return; }
       setError(cause instanceof ApiError ? cause.message : 'Could not save the result. Please retry.');
     }
   }, [update]);
 
   const pick = async (source: 'camera' | 'library') => {
-    setError('');
+    setError(''); setOtherPlant(null);
     try {
       const uri = await choosePhoto(source);
       if (!uri) return;
@@ -67,6 +70,7 @@ function LiveScan() {
     {photo ? <PersistedPhoto uri={photo} height={220} cover /> : null}
     {running ? <PlantGrowthLoader active stepMs={420} /> : null}
     {error ? <Banner tone="error" text={error} /> : null}
+    {otherPlant && !running ? <OtherPlantCard plant={otherPlant} /> : null}
     {!photo && !running ? <View style={s.tips}>{tips.map((tip, i) => <View key={tip.label} style={s.tip}>
       <View style={s.tipNum}><Text style={s.tipNumText}>{i + 1}</Text></View>
       <View style={s.tipIcon}><Icon name={tip.icon} size={22} /></View>
@@ -74,10 +78,25 @@ function LiveScan() {
     </View>)}</View> : null}
     {running ? <Button label="Cancel" icon="close" onPress={cancel} outline /> : <View style={{ gap: 10 }}>
       {photo && error ? <Button label="Retry" icon="refresh" onPress={() => void analyse(photo)} /> : null}
-      <Button label="Take Photo" icon="camera-outline" onPress={() => void pick('camera')} outline={!!(photo && error)} />
+      <Button label={otherPlant ? 'Scan Another Leaf' : 'Take Photo'} icon="camera-outline" onPress={() => void pick('camera')} outline={!!(photo && error)} />
       <Button label="Choose from Gallery" icon="images-outline" onPress={() => void pick('library')} outline />
     </View>}
   </Page>;
+}
+
+/** A leaf outside the 26 supported classes: its name only, with no diagnosis, care, saving or journal. */
+function OtherPlantCard({ plant }: { plant: OtherPlant }) {
+  const sure = plant.confidence === 'high' ? 'Likely match' : plant.confidence === 'medium' ? 'Possible match' : 'Best guess';
+  return <Card style={s.other}>
+    <View style={s.otherHead}>
+      <View style={s.tipIcon}><Icon name="leaf-outline" size={22} /></View>
+      <Text style={s.otherKicker}>This leaf looks like</Text>
+    </View>
+    <Text style={s.otherName} accessibilityRole="header">{plant.commonName}</Text>
+    {plant.scientificName ? <Text style={s.otherSci}>{plant.scientificName}{plant.family ? ` · ${plant.family}` : ''}</Text> : null}
+    <View style={{ flexDirection: 'row', marginTop: 10 }}><Pill label={sure} tone={plant.confidence === 'low' ? 'warn' : 'green'} icon="search-outline" /></View>
+    <Text style={s.otherNote}>We can only name this plant. Disease checks, care tips and saving are for chilli, pepper, potato, rice and tomato leaves.</Text>
+  </Card>;
 }
 
 /** Mock mode: no network, a fixed sample diagnosis after one loader cycle. */
@@ -112,4 +131,10 @@ const s = themed(() => StyleSheet.create({
   tipIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: theme.primarySoft, alignItems: 'center', justifyContent: 'center' },
   tipText: { fontFamily: font.semibold, fontSize: type.body, color: theme.text },
   tipHint: { fontFamily: font.regular, fontSize: type.small, color: theme.muted, marginTop: 2 },
+  other: { marginBottom: 16, gap: 2 },
+  otherHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
+  otherKicker: { fontFamily: font.semibold, fontSize: type.small, color: theme.muted },
+  otherName: { fontFamily: font.bold, fontSize: type.display, color: theme.text },
+  otherSci: { fontFamily: font.regular, fontStyle: 'italic', fontSize: type.body, color: theme.muted },
+  otherNote: { fontFamily: font.regular, fontSize: type.small, color: theme.muted, marginTop: 12 },
 }));

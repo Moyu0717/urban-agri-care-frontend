@@ -128,6 +128,14 @@ class LowQualityImageError(ValueError):
     """Raised when an uploaded image cannot be read or classified."""
 
 
+class UnsupportedLeafError(LowQualityImageError):
+    """The photo is a leaf, but not of one of the supported plants.
+
+    The API then tries to name the plant (``plant_id.py``) instead of only
+    turning the photo away.
+    """
+
+
 class _TfliteModel:
     """One LiteRT interpreter; calls are serialised because it is not thread-safe.
 
@@ -290,7 +298,7 @@ def predict_leaf(image_bytes):
             kind = gate_names[int(np.argmax(gate_probs))]
             if kind == "not_leaf":
                 raise LowQualityImageError(NOT_A_LEAF_MESSAGE)
-            raise LowQualityImageError(UNSUPPORTED_LEAF_MESSAGE)
+            raise UnsupportedLeafError(UNSUPPORTED_LEAF_MESSAGE)
 
     probs, features = state["disease_model"].run(batch)
     order = np.argsort(probs)[::-1]
@@ -312,7 +320,7 @@ def predict_leaf(image_bytes):
         distance = 1.0 - float(np.dot(f, state["openset"]["centroids"][k]))
         checks["openset_distance"] = round(distance, 4)
         if distance > float(state["openset"]["thresholds"][k]):
-            raise LowQualityImageError(UNSUPPORTED_LEAF_MESSAGE)
+            raise UnsupportedLeafError(UNSUPPORTED_LEAF_MESSAGE)
 
     # 3. Is the model sure enough?
     min_conf = decision.get("confidence_threshold") if USE_LEAF_CHECKS else None
