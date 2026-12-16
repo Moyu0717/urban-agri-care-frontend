@@ -1,0 +1,73 @@
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Icon, type IconName } from './Ui';
+import { font, shadow, theme, type, themed, lineHeight } from '../theme';
+import { adviceFor, dayOf, type Forecast } from '../services/weather/advice';
+import { getForecast } from '../services/weather/forecast';
+import { syncSlotReminders } from '../services/reminders/local';
+import { livePlans } from '../services/storage/planUpdates';
+import { useLocalStore } from '../services/storage/LocalStore';
+
+const icons: Record<ReturnType<typeof adviceFor>['icon'], IconName> = { rainy: 'rainy-outline', water: 'water-outline', sunny: 'sunny-outline', cloudy: 'cloudy-outline' };
+
+/** Hook: today's forecast (Open-Meteo). A freshly downloaded forecast also re-sets the plans' reminders. */
+export function useForecast(): Forecast | null {
+  const { data, update } = useLocalStore();
+  const [forecast, setForecast] = useState<Forecast | null>(null);
+  const latest = useRef(data);
+  useEffect(() => { latest.current = data; }, [data]);
+  useEffect(() => {
+    let active = true;
+    void getForecast().then(async ({ forecast: next, fresh }) => {
+      if (!active) return;
+      setForecast(next);
+      if (!fresh || !next) return;
+      // New weather: rainy days drop their watering reminders, humid days get a fungus warning.
+      for (const plan of livePlans(latest.current).filter((item) => item.schedule?.remind)) {
+        const name = latest.current.plants.find((plant) => plant.id === plan.plantId)?.name ?? 'Your plant';
+        const ids = await syncSlotReminders(name, plan.schedule!.slots, true, plan.schedule!.notificationIds).catch(() => null);
+        if (ids) await update((old) => ({ ...old, plans: old.plans.map((item) => item.id === plan.id && item.schedule ? { ...item, schedule: { ...item.schedule, notificationIds: ids } } : item) })).catch(() => undefined);
+      }
+    });
+    return () => { active = false; };
+  }, [update]);
+  return forecast;
+}
+
+/** Home: today's weather and what it means for the plants. Hidden until a forecast is available. */
+export default function WeatherCard({ forecast, today, plantNames }: { forecast: Forecast | null; today: string; plantNames: string[] }) {
+  const [open, setOpen] = useState(false);
+  const day = dayOf(forecast, today);
+  if (!forecast || !day) return null;
+  const advice = adviceFor(day, plantNames);
+  const next = forecast.days.filter((item) => item.date > today).slice(0, 3);
+  return <Pressable accessibilityRole="button" accessibilityLabel={`Weather. ${advice.text}`} onPress={() => setOpen((on) => !on)} style={[s.card, advice.warn && s.warn]}>
+    <View style={s.row}>
+      <View style={[s.icon, advice.warn && { backgroundColor: theme.surface }]}><Icon name={icons[advice.icon]} size={22} color={advice.warn ? theme.danger : theme.primary} /></View>
+      <View style={{ flex: 1 }}>
+        <Text style={s.title}>{Math.round(day.tempMax)}°C · {Math.round(day.rainMm)} mm rain · {Math.round(day.humidity)}% humid</Text>
+        <Text style={s.text}>{advice.text}</Text>
+      </View>
+    </View>
+    {open ? <View style={s.days}>{next.map((item) => <View key={item.date} style={s.day}>
+      <Text style={s.dayName}>{new Date(`${item.date}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short' })}</Text>
+      <Icon name={item.rainMm >= 5 ? 'rainy-outline' : item.rainChance >= 50 ? 'cloudy-outline' : 'sunny-outline'} size={16} color={theme.muted} />
+      <Text style={s.dayText}>{Math.round(item.rainMm)} mm</Text>
+    </View>)}</View> : null}
+    <Text style={s.source}>{forecast.approximate ? `${forecast.place} (location off)` : forecast.place} · Open-Meteo{open ? '' : ' · tap for 3 days'}</Text>
+  </Pressable>;
+}
+
+const s = themed(() => StyleSheet.create({
+  card: { backgroundColor: theme.surface, borderRadius: 16, padding: 12, marginBottom: 10, ...shadow },
+  warn: { backgroundColor: theme.primarySoft },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  icon: { width: 40, height: 40, borderRadius: 12, backgroundColor: theme.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  title: { fontFamily: font.semibold, fontSize: type.small, color: theme.text },
+  text: { fontFamily: font.regular, fontSize: type.small, color: theme.text, marginTop: 2, lineHeight: lineHeight(type.small) },
+  days: { flexDirection: 'row', justifyContent: 'space-around', marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: theme.border },
+  day: { alignItems: 'center', gap: 2 },
+  dayName: { fontFamily: font.semibold, fontSize: type.caption, color: theme.muted },
+  dayText: { fontFamily: font.regular, fontSize: type.caption, color: theme.muted },
+  source: { fontFamily: font.regular, fontSize: type.caption, color: theme.muted, marginTop: 6 },
+}));

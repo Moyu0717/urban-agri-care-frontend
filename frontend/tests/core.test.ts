@@ -320,3 +320,22 @@ test('the schedule checks a severe plant every day and a mild one every 3 days',
   assert.equal(checks('mild'), 3);
   assert.equal(checks(), 4);
 });
+test('weather: rain skips watering, humid days warn about fungus', async () => {
+  const { adaptForecast, adviceFor, reminderPlan, skipForRain, forecastUrl } = await import('../src/services/weather/advice');
+  const forecast = adaptForecast({ daily: { time: ['2026-12-17', '2026-12-18', '2026-12-19'], precipitation_sum: [13.9, 0.2, 1], precipitation_probability_max: [93, 10, 40], relative_humidity_2m_mean: [89, 60, 90], temperature_2m_max: [30, 34, 29], weather_code: [95, 0, 3] } }, 'Your area', false);
+  assert.equal(forecast.days.length, 3);
+  const water = (date: string) => ({ id: date, date, time: 7 * 60, task: 'Water at the base.', reason: '', kind: 'water' as const });
+  assert.equal(skipForRain(water('2026-12-17'), forecast), true);
+  assert.equal(skipForRain(water('2026-12-18'), forecast), false);
+  assert.equal(skipForRain({ ...water('2026-12-17'), kind: 'inspect' }, forecast), false);
+  assert.match(adviceFor(forecast.days[0], ['Tomato 1']).text, /skip watering.*fungus.*Tomato 1/);
+  assert.match(adviceFor(forecast.days[1], []).text, /Hot day/);
+  assert.match(adviceFor(forecast.days[2], ['A', 'B']).text, /fungus risk\. Check A and B/);
+  // Reminders: no watering on the 17th (rain), fungus warnings on the 17th and 19th.
+  const plan = reminderPlan([water('2026-12-17'), water('2026-12-18'), water('2026-12-19')], forecast, 'Tomato 1', new Date(2026, 11, 16).getTime());
+  assert.deepEqual(plan.map((item) => item.body.startsWith('Humid') ? `warn ${item.date.getDate()}` : `water ${item.date.getDate()}`), ['warn 17', 'water 18', 'warn 19', 'water 19']);
+  // Without a forecast the reminders are as before.
+  assert.equal(reminderPlan([water('2026-12-17')], null, 'X', 0).length, 1);
+  assert.throws(() => adaptForecast({}, '', true));
+  assert.ok(forecastUrl(3.13912345, 101.68712).includes('latitude=3.14&longitude=101.69'));
+});

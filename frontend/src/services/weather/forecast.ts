@@ -1,0 +1,48 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
+import { adaptForecast, forecastUrl, type Forecast } from './advice';
+
+/**
+ * Weather from Open-Meteo (free, no key or sign-up). The phone's location is asked once; without it the
+ * forecast is for Kuala Lumpur. The forecast is kept for a few hours so reminders can use it offline.
+ */
+const KEY = 'urban-agri-care:weather:v1';
+const FRESH_MS = 3 * 60 * 60 * 1000;
+const DEFAULT = { latitude: 3.139, longitude: 101.687, place: 'Kuala Lumpur' };
+
+export async function cachedForecast(): Promise<Forecast | null> {
+  try { const raw = await AsyncStorage.getItem(KEY); return raw ? (JSON.parse(raw) as Forecast) : null; } catch { return null; }
+}
+
+async function position(): Promise<{ latitude: number; longitude: number; place: string; approximate: boolean }> {
+  if (Platform.OS === 'web') return { ...DEFAULT, approximate: true };
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const Location = require('expo-location') as typeof import('expo-location');
+    const existing = await Location.getForegroundPermissionsAsync();
+    const permission = existing.granted || !existing.canAskAgain ? existing : await Location.requestForegroundPermissionsAsync();
+    if (!permission.granted) return { ...DEFAULT, approximate: true };
+    const fix = (await Location.getLastKnownPositionAsync({ maxAge: 6 * 60 * 60 * 1000 })) ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low }));
+    return { latitude: fix.coords.latitude, longitude: fix.coords.longitude, place: 'Your area', approximate: false };
+  } catch {
+    return { ...DEFAULT, approximate: true };
+  }
+}
+
+/** The forecast, from the cache when it is fresh. `fresh` tells whether it was just downloaded. */
+export async function getForecast(force = false, timeoutMs = 10000): Promise<{ forecast: Forecast | null; fresh: boolean }> {
+  const cached = await cachedForecast();
+  if (!force && cached && Date.now() - new Date(cached.fetchedAt).getTime() < FRESH_MS) return { forecast: cached, fresh: false };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const where = await position();
+    const response = await fetch(forecastUrl(where.latitude, where.longitude), { signal: controller.signal });
+    if (!response.ok) throw new Error(`Weather service answered ${response.status}`);
+    const forecast = adaptForecast(await response.json(), where.place, where.approximate);
+    await AsyncStorage.setItem(KEY, JSON.stringify(forecast)).catch(() => undefined);
+    return { forecast, fresh: true };
+  } catch {
+    return { forecast: cached, fresh: false }; // offline: keep the last forecast, or none
+  } finally { clearTimeout(timer); }
+}

@@ -106,6 +106,8 @@ import { useToggleSlot } from '../services/routine/useToggleSlot';
 import { cropIcon } from '../utils/crops';
 import { greetingFor } from '../utils/dates';
 import { livePlans } from '../services/storage/planUpdates';
+import WeatherCard, { useForecast } from '../components/WeatherCard';
+import { skipForRain } from '../services/weather/advice';
 import { font, isDark, setThemePref, shadow, theme, type, statusColors, themed } from '../theme';
 import { effective } from '../services/feedback/corrections';
 import { useThemeVersion } from '../useThemeVersion';
@@ -148,6 +150,8 @@ export default function Home() {
   const todayTasks = livePlans(data).flatMap((plan) => (plan.schedule?.slots ?? []).filter((slot) => slot.date === today).map((slot) => ({ ...slot, planId: plan.id, plant: data.plants.find((p) => p.id === plan.plantId)?.name ?? 'Plant' }))).sort((a, b) => a.time - b.time);
 
   const toggleSlot = useToggleSlot();
+  const forecast = useForecast();
+  const carePlants = [...new Set(livePlans(data).filter((plan) => plan.schedule?.slots.length).map((plan) => data.plants.find((p) => p.id === plan.plantId)?.name).filter((name): name is string => !!name))];
   // When today is free, the next upcoming step is shown instead, so the Home page is never a dead end.
   const nextTask = livePlans(data).flatMap((plan) => (plan.schedule?.slots ?? []).filter((slot) => slot.date > today && !slot.done).map((slot) => ({ ...slot, plant: data.plants.find((p) => p.id === plan.plantId)?.name ?? 'Plant' })))
     .sort((a, b) => a.date.localeCompare(b.date) || a.time - b.time)[0];
@@ -197,6 +201,7 @@ export default function Home() {
     </View>
 
     {error ? <Text style={s.error}>{error}</Text> : null}
+    <WeatherCard forecast={forecast} today={today} plantNames={carePlants} />
 
     <SectionTitle title={todayTasks.length ? `Today · ${todayTasks.filter((task) => task.done).length}/${todayTasks.length}` : 'Today'} action={todayTasks.length ? 'Schedule' : undefined} onAction={() => router.push('/schedule')} />
     {todayTasks.length ? <View style={s.progressRow}>
@@ -206,7 +211,8 @@ export default function Home() {
     {todayTasks.length ? <View style={s.taskCard}>{shownTasks.map((task, index) => <FadeIn key={`${task.planId}-${task.id}`} delay={160 + index * 60}><PressScale accessibilityRole="button" scaleTo={0.98} onPress={() => router.push({ pathname: '/care-plan', params: { id: task.planId } })} style={[s.task, index > 0 && s.taskDivider]}>
       <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: !!task.done }} accessibilityLabel={task.task} hitSlop={8} onPress={() => void toggleSlot(task.planId, task.id)}><PopIn key={task.done ? 'on' : 'off'}><View style={[s.check, task.done && s.checkOn]}>{task.done ? <Icon name="checkmark" size={14} color="#fff" /> : null}</View></PopIn></Pressable>
       <Text style={s.taskTime}>{formatTime(task.time)}</Text>
-      <View style={{ flex: 1 }}><Text style={[s.taskText, task.done && s.done]} numberOfLines={1}>{task.task}</Text><Text style={s.taskPlant}>{task.plant}</Text></View>
+      <View style={{ flex: 1 }}><Text style={[s.taskText, task.done && s.done]} numberOfLines={1}>{task.task}</Text><Text style={[s.taskPlant, skipForRain(task, forecast) && !task.done && { color: theme.primary }]}>{skipForRain(task, forecast) && !task.done ? `${task.plant} · Rain expected: you can skip this` : task.plant}</Text></View>
+      {skipForRain(task, forecast) && !task.done ? <Icon name="rainy-outline" size={15} color={theme.primary} /> : null}
       {isKeySlot(task) ? <Icon name="star" size={14} color={FLAME} /> : null}
     </PressScale></FadeIn>)}
       {todayTasks.length > shownTasks.length ? <Pressable accessibilityRole="button" onPress={() => router.push('/schedule')} style={[s.task, s.taskDivider, { justifyContent: 'center' }]}><Text style={s.more}>+{todayTasks.length - shownTasks.length} more</Text></Pressable> : null}

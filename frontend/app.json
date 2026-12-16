@@ -27,7 +27,13 @@
       "expo-status-bar",
       "expo-router",
       "expo-notifications",
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Urban Agri-Care uses your area to fit plant care reminders to the local weather."
+        }
+      ]
     ]
   }
 }
