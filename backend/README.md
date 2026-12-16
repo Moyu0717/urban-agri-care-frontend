@@ -28,6 +28,16 @@ Set `PLANTNET_API_KEY` (free key from https://my.plantnet.org/settings/api-key, 
 "expose my API key" off). Without it, or if Pl@ntNet fails or the day's quota is used up, the old message is
 shown. `IDENTIFY_OTHER_LEAVES=0` turns the feature off.
 
+### Heatmap: where the model looked (Grad-CAM)
+
+A successful `/diagnose` answer has a `heatmap` field (`heatmap.py`): `image` is the photo as a JPEG data URL with the
+areas that drove the answer coloured (blue = little, red = most), `grid` is the 7x7 map in 0..1, `method` is
+`grad-cam`. The model's head is global average pooling + one Dense layer, so Grad-CAM's weights are exactly that
+layer's weights for the class and no gradients or TensorFlow are needed: a second LiteRT interpreter on the same
+`disease_classifier.tflite` keeps the last feature map (`out_relu`, 7x7x1280). It runs after the diagnosis, so the
+answer, the model and the thresholds are unchanged; if it fails, `heatmap` is `null`. About 25 ms and ~50 MB more
+memory. `HEATMAP=0` turns it off.
+
 Set `USE_LEAF_CHECKS=0` to switch the three checks off (the model then always answers).
 
 Test results on the 5,634 held-back test photos (run through this backend's own code, `tools/evaluate_model.py`):

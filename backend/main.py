@@ -23,6 +23,7 @@ from services import (
 )
 from classifier import NOT_A_LEAF_MESSAGE, NOT_SURE_MESSAGE
 from plant_id import identify_plant
+from heatmap import heatmap_for
 
 load_dotenv()
 
@@ -169,8 +170,12 @@ async def diagnose_leaf(
     treatments = load_treatments()
     treatment = treatments.get(label)
 
+    # Where the model looked (Grad-CAM). None when turned off or if it fails.
+    heatmap = await run_in_threadpool(heatmap_for, image_bytes, label)
+
     return {
         "success": True,
+        "heatmap": heatmap,
         "label": label,
         "confidence": diagnosis["confidence"],
         "model_version": diagnosis["model_version"],

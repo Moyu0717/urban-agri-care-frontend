@@ -240,6 +240,7 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
   const toast = useToast();
   const deleteScan = useDeleteScan();
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [showHeat, setShowHeat] = useState(false);
   const [mode, setMode] = useState<GuidanceMode | null>(null);
   const [pending, setPending] = useState<Record<GuidanceMode, boolean>>({ quick: false, advanced: false });
   const [errors, setErrors] = useState<Partial<Record<GuidanceMode, string>>>({});
@@ -301,8 +302,11 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
   };
   return <Page back tint={tone.tint} right={viewOnly ? undefined : <RoundButton showLabel icon="time-outline" label="History" onPress={() => router.push('/history')} />} hero={<View style={[s.hero, { backgroundColor: tone.soft }]}>
     {diagnosis.photoUri
-      ? <PersistedPhoto uri={diagnosis.photoUri} height={190} cover />
+      ? <PersistedPhoto uri={showHeat && stored?.heatmap ? stored.heatmap : diagnosis.photoUri} height={190} cover />
       : <PopIn delay={120}><LeafArt size={140} icon={diagnosis.status === 'Healthy' ? 'leaf' : diagnosis.status === 'Unhealthy' ? 'bug-outline' : 'help-circle-outline'} colors={tone} /></PopIn>}
+    {stored?.heatmap && diagnosis.photoUri ? <Pressable accessibilityRole="switch" accessibilityState={{ checked: showHeat }} accessibilityLabel="Show where the AI looked" onPress={() => setShowHeat((on) => !on)} hitSlop={6} style={[s.heatBtn, showHeat && { backgroundColor: tone.main }]}>
+      <Icon name={showHeat ? 'eye' : 'eye-outline'} size={15} color={showHeat ? '#fff' : theme.text} /><Text style={[s.heatBtnText, showHeat && { color: '#fff' }]}>{showHeat ? 'Photo' : 'AI focus'}</Text>
+    </Pressable> : null}
     <View style={s.heroPill}><Pill label={diagnosis.status} tone={statusTone(diagnosis.status)} icon={diagnosis.status === 'Healthy' ? 'checkmark-circle-outline' : diagnosis.status === 'Unhealthy' ? 'alert-circle-outline' : 'help-circle-outline'} /></View>
   </View>}>
     <View style={s.sheet}>
@@ -313,6 +317,10 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
       </View>
       <View style={{ height: 14 }} />
       <View style={s.facts}>{facts.map((fact) => <View key={fact.label} style={s.fact}><View style={[s.factIcon, { backgroundColor: tone.soft }]}><Icon name={fact.icon} size={17} color={tone.main} /></View><Text style={[s.factValue, fact.label === 'Status' && { color: tone.main }]} numberOfLines={1}>{fact.value}</Text><Text style={s.factLabel} numberOfLines={2}>{fact.label}</Text></View>)}</View>
+      {showHeat && stored?.heatmap ? <View style={s.heatNote}>
+        <View style={s.heatScale}>{['#2b4bff', '#22c55e', '#facc15', '#ef4444'].map((c) => <View key={c} style={[s.heatSwatch, { backgroundColor: c }]} />)}</View>
+        <Text style={s.heatText}>Red areas are where the AI looked hardest to decide{diagnosis.correction ? ' on its own answer' : ''} (Grad-CAM).</Text>
+      </View> : null}
       {diagnosis.correction ? <View style={s.fixRow}><Pill label="Corrected by you" tone="neutral" icon="person-outline" /></View> : null}
     </View>
     <Sheet visible={guideOpen} onClose={() => setGuideOpen(false)} title={mode === 'advanced' ? 'Advanced care' : 'Quick care'}>
@@ -380,6 +388,12 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
 const s = themed(() => StyleSheet.create({
   hero: { height: 190, borderRadius: 24, overflow: 'hidden', backgroundColor: theme.surfaceAlt, alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
   heroPill: { position: 'absolute', top: 14, left: 14, right: 14, alignItems: 'center' },
+  heatBtn: { position: 'absolute', bottom: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, paddingVertical: 6, borderRadius: 999, backgroundColor: theme.surface, ...shadow },
+  heatBtnText: { fontFamily: font.semibold, fontSize: type.small, color: theme.text },
+  heatNote: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14 },
+  heatScale: { flexDirection: 'row', borderRadius: 4, overflow: 'hidden' },
+  heatSwatch: { width: 12, height: 10 },
+  heatText: { flex: 1, color: theme.muted, fontFamily: font.regular, fontSize: type.small, lineHeight: lineHeight(type.small) },
   sheet: { backgroundColor: theme.surface, borderRadius: 22, padding: 16, marginBottom: 14, ...shadow },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   divider: { width: 1, height: 16, backgroundColor: theme.border, marginHorizontal: 4 },

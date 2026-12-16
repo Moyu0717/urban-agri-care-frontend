@@ -284,3 +284,14 @@ test('a 422 for another plant carries its name only', async () => {
   assert.equal(errorPlant('<html>'), undefined);
   assert.equal(errorForStatus(500, 'x', plant).plant, undefined);
 });
+test('the Grad-CAM heatmap from /diagnose is kept with the scan', async () => {
+  const { adaptDiagnosis, toDiagnosis, heatmapImage } = await import('../src/services/api/diagnose');
+  const image = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+  const result = adaptDiagnosis({ success: true, label: 'Tomato___Early_blight', confidence: 0.9, heatmap: { image, method: 'grad-cam', grid: [[1]] } });
+  assert.equal(result.heatmap, image);
+  assert.equal(toDiagnosis(result, 'scan-h', 'file:///leaf.jpg').diagnosis.heatmap, image);
+  // Older backends send no heatmap, and anything that is not an image data URL is ignored.
+  assert.equal(toDiagnosis(adaptDiagnosis({ label: 'Tomato___healthy', confidence: 0.9 }), 'scan-n', 'file:///l.jpg').diagnosis.heatmap, undefined);
+  assert.equal(heatmapImage({ image: 'javascript:alert(1)' }), undefined);
+  assert.equal(heatmapImage(null), undefined);
+});
