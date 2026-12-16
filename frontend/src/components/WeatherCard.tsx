@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon, type IconName } from './Ui';
 import { font, shadow, theme, type, themed, lineHeight } from '../theme';
 import { adviceFor, dayOf, describeCode, type Forecast } from '../services/weather/advice';
@@ -20,9 +20,11 @@ export function useForecast(): Forecast | null {
   useEffect(() => { latest.current = data; }, [data]);
   useEffect(() => {
     let active = true;
-    void getForecast().then(async ({ forecast: next, fresh }) => {
+    const load = () => void getForecast().then(async ({ forecast: next, fresh }) => {
       if (!active) return;
-      setForecast(next);
+      // A reading older than 3 hours (phone offline) is no longer "now": the card shows today's forecast instead.
+      const stale = next ? Date.now() - new Date(next.fetchedAt).getTime() > 3 * 60 * 60 * 1000 : false;
+      setForecast(next && stale ? { ...next, now: undefined } : next);
       if (!fresh || !next) return;
       // New weather: rainy days drop their watering reminders, humid days get a fungus warning.
       for (const plan of livePlans(latest.current).filter((item) => item.schedule?.remind)) {
@@ -31,7 +33,10 @@ export function useForecast(): Forecast | null {
         if (ids) await update((old) => ({ ...old, plans: old.plans.map((item) => item.id === plan.id && item.schedule ? { ...item, schedule: { ...item.schedule, notificationIds: ids } } : item) })).catch(() => undefined);
       }
     });
-    return () => { active = false; };
+    load();
+    // Home stays open in the background, so the weather is checked again each time the app comes back (cached for 30 min).
+    const watch = AppState.addEventListener('change', (state) => { if (state === 'active') load(); });
+    return () => { active = false; watch.remove(); };
   }, [update]);
   return forecast;
 }
