@@ -8,7 +8,13 @@ import { quickGuidance, treatmentMarkdown } from './guidance';
 /** Below this confidence the result is shown as Uncertain instead of a firm answer. */
 export const UNCERTAIN_BELOW = 0.6;
 
-export type DiagnoseResult = { label: string; confidence: number; modelVersion?: string; treatment?: unknown; treatmentAvailable: boolean };
+export type DiagnoseResult = { label: string; confidence: number; modelVersion?: string; treatment?: unknown; treatmentAvailable: boolean; heatmap?: string };
+
+/** The Grad-CAM picture of a /diagnose answer (`heatmap.image`), when it is a JPEG or PNG data URL. */
+export function heatmapImage(value: unknown): string | undefined {
+  const image = value && typeof value === 'object' ? (value as { image?: unknown }).image : undefined;
+  return typeof image === 'string' && /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(image) ? image : undefined;
+}
 
 /** POST /diagnose → { success, label, confidence (0..1), model_version, treatment, treatment_available, message }. */
 export function adaptDiagnosis(value: unknown): DiagnoseResult {
@@ -22,6 +28,7 @@ export function adaptDiagnosis(value: unknown): DiagnoseResult {
     modelVersion: typeof data.model_version === 'string' ? data.model_version : undefined,
     treatment: data.treatment ?? undefined,
     treatmentAvailable: data.treatment_available === true && !!data.treatment,
+    heatmap: heatmapImage(data.heatmap),
   };
 }
 
@@ -33,7 +40,7 @@ export function statusFor(label: string, confidence: number): DiagnosisStatus {
 /** Builds the stored diagnosis, plus the quick guidance when the response already carried the treatment record. */
 export function toDiagnosis(result: DiagnoseResult, id: string, photoUri: string, createdAt = new Date().toISOString()): { diagnosis: Diagnosis; guidance?: Guidance } {
   const { crop, condition } = parseLabel(result.label);
-  const diagnosis: Diagnosis = { id, label: result.label, crop, condition, status: statusFor(result.label, result.confidence), confidence: result.confidence, createdAt, isMock: false, photoUri };
+  const diagnosis: Diagnosis = { id, label: result.label, crop, condition, status: statusFor(result.label, result.confidence), confidence: result.confidence, createdAt, isMock: false, photoUri, ...(result.heatmap ? { heatmap: result.heatmap } : {}) };
   let guidance: Guidance | undefined;
   if (result.treatmentAvailable) {
     try { guidance = quickGuidance(diagnosis, treatmentMarkdown(result.treatment)); } catch { guidance = undefined; } // fall back to GET /treatments on the result screen

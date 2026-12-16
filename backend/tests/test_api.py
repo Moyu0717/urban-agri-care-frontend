@@ -154,3 +154,44 @@ def test_parse_plantnet_response():
     weak = plant_id.parse_response({"results": [{"score": 0.03, "species": {"scientificNameWithoutAuthor": "X y"}}]})
     assert weak["common_name"] == ""
     assert plant_id.parse_response({"results": []}) is None
+
+
+# --- Grad-CAM heatmap (heatmap.py) ----------------------------------------------
+
+import heatmap  # noqa: E402
+
+LEAF = Path(__file__).parent / "fixtures" / "tomato_early_blight.jpg"
+
+
+def test_diagnosis_carries_a_heatmap():
+    r = post(LEAF.read_bytes())
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["label"] == "Tomato___Early_blight"
+    h = body["heatmap"]
+    assert h["method"] == "grad-cam" and h["image"].startswith("data:image/jpeg;base64,")
+    grid = h["grid"]
+    assert len(grid) == 7 and all(len(row) == 7 for row in grid)
+    assert max(max(row) for row in grid) == 1.0 and min(min(row) for row in grid) >= 0.0
+
+
+def test_heatmap_does_not_change_the_answer(monkeypatch):
+    with_map = post(LEAF.read_bytes()).json()
+    monkeypatch.setattr(heatmap, "USE_HEATMAP", False)
+    without = post(LEAF.read_bytes()).json()
+    assert without["heatmap"] is None
+    assert (with_map["label"], with_map["confidence"]) == (without["label"], without["confidence"])
+
+
+def test_grad_cam_matches_the_model_head():
+    # Global average pooling of the feature map, through the Dense weights, gives the model's own top class.
+    probs, fmap, weights = heatmap._model().run(classifier._preprocess(LEAF.read_bytes()))
+    assert int((fmap.mean(axis=(0, 1)) @ weights.T).argmax()) == int(probs.argmax())
+
+
+def test_a_failing_heatmap_never_fails_the_diagnosis(monkeypatch):
+    def boom(*_):
+        raise RuntimeError("no map")
+    monkeypatch.setattr(heatmap, "class_activation_map", boom)
+    r = post(LEAF.read_bytes())
+    assert r.status_code == 200 and r.json()["heatmap"] is None
