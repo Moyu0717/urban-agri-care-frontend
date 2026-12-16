@@ -193,6 +193,7 @@ import { Dialog, PopIn, PressScale, Sheet, useToast } from '../components/Motion
 import { useDeleteScan } from '../services/storage/useUndoableDelete';
 import { ApiError } from '../services/api/client';
 import { loadGuidance } from '../services/api/guidance';
+import { severityLabel } from '../services/care/severity';
 import { useLocalStore } from '../services/storage/LocalStore';
 import PlantPicker from '../components/PlantPicker';
 import { resolvePlant, uid } from '../services/plants/resolve';
@@ -267,6 +268,7 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
   if (!diagnosis) return <Page title="Model Result" back><Banner tone="error" text="Diagnosis not found. Return to Home." /><Button label="Home" icon="home" onPress={goHome} /></Page>;
   const facts: { icon: IconName; label: string; value: string }[] = [
     { icon: cropIcon(diagnosis.crop), label: 'Crop', value: diagnosis.crop },
+    ...(stored?.severity && !diagnosis.correction && diagnosis.status !== 'Healthy' ? [{ icon: 'pulse-outline' as IconName, label: 'Severity', value: `${severityLabel[stored.severity.level]} · ${Math.round(stored.severity.affectedPercent)}%` }] : []),
     ...(diagnosis.correction ? [{ icon: 'hardware-chip-outline' as IconName, label: 'Model said', value: stored && stored.crop !== diagnosis.crop ? `${stored.crop} · ${displayCondition(stored.condition)}` : displayCondition(stored?.condition ?? '') }] : diagnosis.confidence !== undefined ? [{ icon: 'analytics-outline' as IconName, label: diagnosis.isMock ? 'Confidence (mock)' : 'Confidence', value: `${Math.round(diagnosis.confidence * 100)}%` }] : []),
   ];
   const tone = statusColors(diagnosis.status);

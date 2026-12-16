@@ -295,3 +295,28 @@ test('the Grad-CAM heatmap from /diagnose is kept with the scan', async () => {
   assert.equal(heatmapImage({ image: 'javascript:alert(1)' }), undefined);
   assert.equal(heatmapImage(null), undefined);
 });
+test('severity from /diagnose is kept and puts its steps first in the care plan', async () => {
+  const { adaptDiagnosis, toDiagnosis } = await import('../src/services/api/diagnose');
+  const { adaptSeverity, withSeverity } = await import('../src/services/care/severity');
+  const record = { crop: 'Tomato', disease: 'Early blight', description: 'A fungal disease.', quick_fixes: ['Spray copper fungicide.'], prevention: [] };
+  const result = adaptDiagnosis({ label: 'Tomato___Early_blight', confidence: 0.9, treatment: record, treatment_available: true, severity: { level: 'severe', affected_percent: 31.4, method: 'colour-segmentation' } });
+  const { diagnosis, guidance } = toDiagnosis(result, 'scan-s', 'file:///l.jpg');
+  assert.deepEqual(diagnosis.severity, { level: 'severe', affectedPercent: 31.4 });
+  assert.ok(guidance?.markdown.startsWith('## Severe infection (about 31% of the leaf)\n- Remove badly affected leaves today'));
+  assert.equal(guidance?.tasks?.at(-1), 'Spray copper fungicide.');
+  assert.equal(guidance?.tasks?.length, 4);
+  // Without severity (healthy leaf or older backend) the plan is as before.
+  assert.equal(withSeverity('Plan', undefined), 'Plan');
+  assert.equal(adaptSeverity({ level: 'extreme', affected_percent: 5 }), undefined);
+  assert.equal(adaptSeverity({ level: 'mild', affected_percent: 140 }), undefined);
+  assert.equal(adaptSeverity(null), undefined);
+});
+test('the schedule checks a severe plant every day and a mild one every 3 days', async () => {
+  const { generateSchedule, defaultRoutine } = await import('../src/services/routine/schedule');
+  const start = new Date(2026, 11, 14, 5, 0); // a Monday, before any step
+  const checks = (level?: 'mild' | 'moderate' | 'severe') => generateSchedule(['Check the plant for new spots.'], defaultRoutine, start, 7, level).length;
+  assert.equal(checks('severe'), 7);
+  assert.equal(checks('moderate'), 4);
+  assert.equal(checks('mild'), 3);
+  assert.equal(checks(), 4);
+});

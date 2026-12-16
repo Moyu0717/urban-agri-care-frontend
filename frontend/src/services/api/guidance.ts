@@ -2,6 +2,7 @@ import { fixtureMarkdown } from '../../data/fixtures/guidance';
 import { parseLabel } from '../../data/labels';
 import type { Diagnosis, Guidance, GuidanceMode } from '../../types/models';
 import { ApiError, guidanceMode, requestJson } from './client';
+import { tasksWithSeverity, withSeverity } from '../care/severity';
 
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const strings = (field: unknown, name: string): string[] => {
@@ -54,13 +55,16 @@ export async function getQuickTreatment(label: string, signal?: AbortSignal) { r
 
 /** The AI call can take far longer than a lookup, so it gets its own timeout. */
 const advancedTimeoutMs = Number(process.env.EXPO_PUBLIC_ASK_AI_TIMEOUT_MS) > 0 ? Number(process.env.EXPO_PUBLIC_ASK_AI_TIMEOUT_MS) : 45000;
-export async function getAdvancedTreatment(input: { label: string }, signal?: AbortSignal) {
+export async function getAdvancedTreatment(input: { label: string; severity?: Diagnosis['severity'] }, signal?: AbortSignal) {
   const field = process.env.EXPO_PUBLIC_ASK_AI_REQUEST_FIELD || 'disease_name';
-  return adaptAdvanced(await requestJson('/ask-ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [field]: diseaseName(input.label) }) }, signal, advancedTimeoutMs));
+  // Older backends ignore the extra fields.
+  const severity = input.severity ? { severity: input.severity.level, affected_percent: input.severity.affectedPercent } : {};
+  return adaptAdvanced(await requestJson('/ask-ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [field]: diseaseName(input.label), ...severity }) }, signal, advancedTimeoutMs));
 }
 
-export function quickGuidance(diagnosis: Pick<Diagnosis, 'id' | 'label'>, value: { markdown: string; tasks: string[] }): Guidance {
-  return { id: `${diagnosis.id}-quick`, diagnosisId: diagnosis.id, label: diagnosis.label, mode: 'quick', markdown: value.markdown, tasks: value.tasks, source: 'Knowledge base', retrievedAt: new Date().toISOString(), isMock: false };
+/** Severity (when the scan has one) adds its first steps on top. */
+export function quickGuidance(diagnosis: Pick<Diagnosis, 'id' | 'label' | 'severity'>, value: { markdown: string; tasks: string[] }): Guidance {
+  return { id: `${diagnosis.id}-quick`, diagnosisId: diagnosis.id, label: diagnosis.label, mode: 'quick', markdown: withSeverity(value.markdown, diagnosis.severity), tasks: tasksWithSeverity(value.tasks, diagnosis.severity), source: 'Knowledge base', retrievedAt: new Date().toISOString(), isMock: false };
 }
 
 export async function loadGuidance(diagnosis: Diagnosis, mode: GuidanceMode, signal?: AbortSignal): Promise<Guidance> {
@@ -73,6 +77,6 @@ export async function loadGuidance(diagnosis: Diagnosis, mode: GuidanceMode, sig
     return { id: `${diagnosis.id}-${mode}`, diagnosisId: diagnosis.id, label: diagnosis.label, mode, markdown: fixtureMarkdown[mode], source: mode === 'quick' ? 'Knowledge base (demo)' : 'AI-generated (demo; no API called)', retrievedAt: new Date().toISOString(), isMock: true };
   }
   if (mode === 'quick') return quickGuidance(diagnosis, await getQuickTreatment(diagnosis.label, signal));
-  const markdown = await getAdvancedTreatment({ label: diagnosis.label }, signal);
+  const markdown = withSeverity(await getAdvancedTreatment({ label: diagnosis.label, severity: diagnosis.severity }, signal), diagnosis.severity);
   return { id: `${diagnosis.id}-advanced`, diagnosisId: diagnosis.id, label: diagnosis.label, mode, markdown, source: 'AI-generated', retrievedAt: new Date().toISOString(), isMock: false };
 }

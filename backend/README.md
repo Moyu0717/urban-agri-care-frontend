@@ -38,6 +38,16 @@ layer's weights for the class and no gradients or TensorFlow are needed: a secon
 answer, the model and the thresholds are unchanged; if it fails, `heatmap` is `null`. About 25 ms and ~50 MB more
 memory. `HEATMAP=0` turns it off.
 
+### Severity: how much of the leaf is affected
+
+A successful `/diagnose` answer for a disease has a `severity` field (`severity.py`): `affected_percent` is the share of
+the leaf that looks diseased (yellow, brown or dark tissue inside the leaf, found by colour in HSV; grey backgrounds
+are left out), and `level` is `mild` (< 10%), `moderate` (10-25%) or `severe` (25% and more). Healthy labels get
+`null`. It is image processing, not a model, and never changes the diagnosis. On 15 PlantVillage photos per class,
+healthy leaves measured a median 2-6% and diseased ones 9-25%. The app puts severity-specific first steps on top of
+the care plan and checks severe plants daily (mild: every 3 days); `/ask-ai` takes optional `severity` and
+`affected_percent` and tells the AI. About 70 ms. `SEVERITY=0` turns it off.
+
 Set `USE_LEAF_CHECKS=0` to switch the three checks off (the model then always answers).
 
 Test results on the 5,634 held-back test photos (run through this backend's own code, `tools/evaluate_model.py`):

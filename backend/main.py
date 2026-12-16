@@ -5,6 +5,8 @@ import re
 from pathlib import Path
 import os
 from openai import OpenAI
+from typing import Literal, Optional
+
 from pydantic import BaseModel
 from dotenv import load_dotenv
 
@@ -24,6 +26,7 @@ from services import (
 from classifier import NOT_A_LEAF_MESSAGE, NOT_SURE_MESSAGE
 from plant_id import identify_plant
 from heatmap import heatmap_for
+from severity import severity_for
 
 load_dotenv()
 
@@ -172,10 +175,13 @@ async def diagnose_leaf(
 
     # Where the model looked (Grad-CAM). None when turned off or if it fails.
     heatmap = await run_in_threadpool(heatmap_for, image_bytes, label)
+    # Share of the leaf that looks diseased (None for healthy leaves or if it fails).
+    severity = await run_in_threadpool(severity_for, image_bytes, label)
 
     return {
         "success": True,
         "heatmap": heatmap,
+        "severity": severity,
         "label": label,
         "confidence": diagnosis["confidence"],
         "model_version": diagnosis["model_version"],
@@ -252,6 +258,18 @@ client = OpenAI(
 
 class AIRequest(BaseModel):
     disease_name: str
+    # Optional, from /diagnose's severity estimate; older app builds leave them out.
+    severity: Optional[Literal["mild", "moderate", "severe"]] = None
+    affected_percent: Optional[float] = None
+
+
+def severity_sentence(request):
+    if request.severity is None:
+        return ""
+    share = (f" (about {round(request.affected_percent)}% of the leaf shows symptoms)"
+             if request.affected_percent is not None and 0 <= request.affected_percent <= 100 else "")
+    return (f" The infection looks {request.severity}{share}; match the urgency and strength of the plan "
+            f"to that severity.")
 
 @app.post("/ask-ai")
 async def get_advanced_ai_treatment(request: AIRequest):
@@ -260,7 +278,7 @@ async def get_advanced_ai_treatment(request: AIRequest):
             model="openai/gpt-oss-20b",
             messages=[
                 {"role": "system", "content": "You are an expert botanist and agricultural advisor. Provide highly detailed, structured recovery plans for plant diseases. Use short paragraphs and concise bullet points optimized for readability on a mobile phone screen. Do not use wide data tables."},
-                {"role": "user", "content": f"An urban farmer uploaded a plant diagnosed with {request.disease_name}. Provide a 3-step advanced organic treatment."}
+                {"role": "user", "content": f"An urban farmer uploaded a plant diagnosed with {request.disease_name}.{severity_sentence(request)} Provide a 3-step advanced organic treatment."}
             ],
             temperature=0.7,
             max_tokens=2500
