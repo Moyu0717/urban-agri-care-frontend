@@ -34,10 +34,11 @@ async function position(): Promise<{ latitude: number; longitude: number; place:
 export async function getForecast(force = false, timeoutMs = 10000): Promise<{ forecast: Forecast | null; fresh: boolean }> {
   const cached = await cachedForecast();
   if (!force && cached && Date.now() - new Date(cached.fetchedAt).getTime() < FRESH_MS) return { forecast: cached, fresh: false };
+  // The timer starts after the location question, so a slow answer to the permission prompt does not cancel the download.
+  const where = await position();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const where = await position();
     const response = await fetch(forecastUrl(where.latitude, where.longitude), { signal: controller.signal });
     if (!response.ok) throw new Error(`Weather service answered ${response.status}`);
     const forecast = adaptForecast(await response.json(), where.place, where.approximate);
