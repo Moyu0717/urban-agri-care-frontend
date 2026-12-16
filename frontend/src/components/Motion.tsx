@@ -2,6 +2,7 @@ import { createContext, useCallback, type ComponentProps, useContext, useEffect,
 import { AccessibilityInfo, Animated, Dimensions, Easing, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, type PressableProps, type StyleProp, type ViewStyle, useWindowDimensions } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { font, inkBackground, shadow, theme, type, lineHeight, themed } from '../theme';
+import { t } from '../i18n';
 
 /**
  * Motion and popups built only on React Native's Animated + Modal, so they run in Expo Go.
@@ -123,7 +124,7 @@ export function Sheet({ visible, onClose, title, children }: PropsWithChildren<{
     <Animated.View style={[s.backdrop, { opacity: value }]}><Pressable accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={onClose} /></Animated.View>
     <Animated.View style={[s.sheet, lift, { transform: [{ translateY: value.interpolate({ inputRange: [0, 1], outputRange: [500, 0] }) }] }]}>
       <View style={s.handle} />
-      {title ? <View style={s.sheetHead}><Text style={s.sheetTitle}>{title}</Text><Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={10} style={s.close}><Ionicons name="close" size={20} color={theme.text} /></Pressable></View> : null}
+      {title ? <View style={s.sheetHead}><Text style={s.sheetTitle}>{t(title)}</Text><Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={10} style={s.close}><Ionicons name="close" size={20} color={theme.text} /></Pressable></View> : null}
       <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ paddingBottom: 8 }} keyboardShouldPersistTaps="handled">{children}</ScrollView>
     </Animated.View>
   </Modal>;
@@ -151,10 +152,10 @@ export function Dialog({ visible, onClose, icon, color = theme.primary, title, m
     <View style={s.center} pointerEvents="box-none">
       <Animated.View accessibilityViewIsModal style={[s.dialog, { opacity: value, transform: [{ scale: value.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] }) }] }]}>
         {icon ? <View style={[s.dialogIcon, { backgroundColor: color }]}><Ionicons name={icon} size={30} color="#fff" /></View> : null}
-        <Text style={s.dialogTitle}>{title}</Text>
-        {message ? <Text style={s.dialogText}>{message}</Text> : null}
+        <Text style={s.dialogTitle}>{t(title)}</Text>
+        {message ? <Text style={s.dialogText}>{t(message)}</Text> : null}
         <View style={s.dialogActions}>{actions.map((action) => <PressScale key={action.label} accessibilityRole="button" onPress={() => leave(action.onPress)} style={[s.dialogBtn, action.kind === 'plain' ? s.dialogBtnPlain : { backgroundColor: action.kind === 'danger' ? theme.danger : color }]}>
-          <Text style={[s.dialogBtnText, action.kind === 'plain' && { color: theme.text }]}>{action.label}</Text>
+          <Text style={[s.dialogBtnText, action.kind === 'plain' && { color: theme.text }]}>{t(action.label)}</Text>
         </PressScale>)}</View>
       </Animated.View>
     </View>
@@ -185,8 +186,8 @@ export function ToastProvider({ children }: PropsWithChildren) {
     {children}
     {toast ? <View pointerEvents="box-none" style={s.toastWrap}>
       <Animated.View accessibilityLiveRegion="polite" style={[s.toast, { opacity: value, transform: [{ translateY: value.interpolate({ inputRange: [0, 1], outputRange: [-40, 0] }) }, { scale: value.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }] }]}>
-        <Ionicons name={toast.icon} size={18} color="#fff" /><Text style={s.toastText} numberOfLines={2}>{toast.text}</Text>
-        {toast.action ? <Pressable accessibilityRole="button" accessibilityLabel={toast.action.label} hitSlop={10} onPress={() => { const run = toast.action!.onPress; if (timer.current) clearTimeout(timer.current); hide(); run(); }} style={s.toastAction}><Text style={s.toastActionText}>{toast.action.label}</Text></Pressable> : null}
+        <Ionicons name={toast.icon} size={18} color="#fff" /><Text style={s.toastText} numberOfLines={2}>{t(toast.text)}</Text>
+        {toast.action ? <Pressable accessibilityRole="button" accessibilityLabel={toast.action.label} hitSlop={10} onPress={() => { const run = toast.action!.onPress; if (timer.current) clearTimeout(timer.current); hide(); run(); }} style={s.toastAction}><Text style={s.toastActionText}>{t(toast.action.label)}</Text></Pressable> : null}
       </Animated.View>
     </View> : null}
   </ToastContext.Provider>;

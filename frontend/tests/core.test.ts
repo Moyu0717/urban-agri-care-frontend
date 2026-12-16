@@ -295,3 +295,96 @@ test('the Grad-CAM heatmap from /diagnose is kept with the scan', async () => {
   assert.equal(heatmapImage({ image: 'javascript:alert(1)' }), undefined);
   assert.equal(heatmapImage(null), undefined);
 });
+test('severity from /diagnose is kept and puts its steps first in the care plan', async () => {
+  const { adaptDiagnosis, toDiagnosis } = await import('../src/services/api/diagnose');
+  const { adaptSeverity, withSeverity } = await import('../src/services/care/severity');
+  const record = { crop: 'Tomato', disease: 'Early blight', description: 'A fungal disease.', quick_fixes: ['Spray copper fungicide.'], prevention: [] };
+  const result = adaptDiagnosis({ label: 'Tomato___Early_blight', confidence: 0.9, treatment: record, treatment_available: true, severity: { level: 'severe', affected_percent: 31.4, method: 'colour-segmentation' } });
+  const { diagnosis, guidance } = toDiagnosis(result, 'scan-s', 'file:///l.jpg');
+  assert.deepEqual(diagnosis.severity, { level: 'severe', affectedPercent: 31.4 });
+  assert.ok(guidance?.markdown.startsWith('## Severe infection (about 31% of the leaf)\n- Remove badly affected leaves today'));
+  assert.equal(guidance?.tasks?.at(-1), 'Spray copper fungicide.');
+  assert.equal(guidance?.tasks?.length, 4);
+  // Without severity (healthy leaf or older backend) the plan is as before.
+  assert.equal(withSeverity('Plan', undefined), 'Plan');
+  assert.equal(adaptSeverity({ level: 'extreme', affected_percent: 5 }), undefined);
+  assert.equal(adaptSeverity({ level: 'mild', affected_percent: 140 }), undefined);
+  assert.equal(adaptSeverity(null), undefined);
+});
+test('the schedule checks a severe plant every day and a mild one every 3 days', async () => {
+  const { generateSchedule, defaultRoutine } = await import('../src/services/routine/schedule');
+  const start = new Date(2026, 11, 14, 5, 0); // a Monday, before any step
+  const checks = (level?: 'mild' | 'moderate' | 'severe') => generateSchedule(['Check the plant for new spots.'], defaultRoutine, start, 7, level).length;
+  assert.equal(checks('severe'), 7);
+  assert.equal(checks('moderate'), 4);
+  assert.equal(checks('mild'), 3);
+  assert.equal(checks(), 4);
+});
+test('weather: rain skips watering, humid days warn about fungus', async () => {
+  const { adaptForecast, adviceFor, reminderPlan, skipForRain, forecastUrl } = await import('../src/services/weather/advice');
+  const forecast = adaptForecast({ daily: { time: ['2026-12-17', '2026-12-18', '2026-12-19'], precipitation_sum: [13.9, 0.2, 1], precipitation_probability_max: [93, 10, 40], relative_humidity_2m_mean: [89, 60, 90], temperature_2m_max: [30, 34, 29], weather_code: [95, 0, 3] } }, 'Your area', false);
+  assert.equal(forecast.days.length, 3);
+  const water = (date: string) => ({ id: date, date, time: 7 * 60, task: 'Water at the base.', reason: '', kind: 'water' as const });
+  assert.equal(skipForRain(water('2026-12-17'), forecast), true);
+  assert.equal(skipForRain(water('2026-12-18'), forecast), false);
+  assert.equal(skipForRain({ ...water('2026-12-17'), kind: 'inspect' }, forecast), false);
+  assert.match(adviceFor(forecast.days[0], ['Tomato 1']).text, /skip watering.*fungus.*Tomato 1/);
+  assert.match(adviceFor(forecast.days[1], []).text, /Hot day/);
+  assert.match(adviceFor(forecast.days[2], ['A', 'B']).text, /fungus risk\. Check A and B/);
+  // Reminders: no watering on the 17th (rain), fungus warnings on the 17th and 19th.
+  const plan = reminderPlan([water('2026-12-17'), water('2026-12-18'), water('2026-12-19')], forecast, 'Tomato 1', new Date(2026, 11, 16).getTime());
+  assert.deepEqual(plan.map((item) => item.body.startsWith('Humid') ? `warn ${item.date.getDate()}` : `water ${item.date.getDate()}`), ['warn 17', 'water 18', 'warn 19', 'water 19']);
+  // Without a forecast the reminders are as before.
+  assert.equal(reminderPlan([water('2026-12-17')], null, 'X', 0).length, 1);
+  assert.throws(() => adaptForecast({}, '', true));
+  assert.ok(forecastUrl(3.13912345, 101.68712).includes('latitude=3.14&longitude=101.69'));
+});
+test('Bahasa Melayu: every care record is translated step for step, and screens switch language', async () => {
+  const { treatmentsMs } = await import('../src/data/treatmentsMs');
+  const { backendLabels } = await import('../src/data/labels');
+  for (const label of backendLabels) {
+    const record = treatmentsMs[label];
+    assert.ok(record && record.description && record.quick_fixes.length && record.prevention.length, label);
+  }
+  const i18n = await import('../src/i18n');
+  const { localQuick } = await import('../src/services/api/guidance');
+  const { classifyTask } = await import('../src/services/routine/schedule');
+  const { adviceFor } = await import('../src/services/weather/advice');
+  try {
+    i18n.setLangForTest('ms');
+    assert.equal(i18n.t('Take Photo'), 'Ambil Gambar');
+    assert.equal(i18n.t('{n}-day streak', { n: 3 }), '3 hari berturut');
+    assert.equal(i18n.t('Not in the dictionary'), 'Not in the dictionary');
+    const quick = localQuick({ label: 'Tomato___Early_blight', severity: { level: 'severe', affectedPercent: 31 } });
+    assert.ok(quick?.markdown.startsWith('## Jangkitan teruk (kira-kira 31% daripada daun)'));
+    assert.ok(quick?.markdown.includes('## Rawatan pantas'));
+    assert.equal(classifyTask('Sembur fungisid berlabel jika bintik terus merebak.'), 'treat');
+    assert.equal(classifyTask('Periksa pokok setiap hari.'), 'inspect');
+    assert.match(adviceFor({ date: '2026-12-17', rainMm: 12, rainChance: 90, humidity: 70, tempMax: 30, code: 61 }, []).text, /tak perlu siram/);
+    i18n.setLangForTest('en');
+    assert.equal(i18n.t('Take Photo'), 'Take Photo');
+    assert.equal(localQuick({ label: 'Tomato___Early_blight' }), undefined);
+  } finally { i18n.setLangForTest('en'); }
+});
+test('progress report: one self-contained page with scans, before/after, care and journal', async () => {
+  const { buildReportHtml, reportPhotoUris } = await import('../src/services/report/html');
+  const data = emptyData();
+  data.plants.push({ id: 'p1', name: 'Tomato <1>', crop: 'Tomato', createdAt: '2026-12-01T00:00:00Z' });
+  data.diagnoses.push(
+    { id: 'd1', plantId: 'p1', label: 'Tomato___Early_blight', crop: 'Tomato', condition: 'Early blight', status: 'Unhealthy', confidence: 0.91, createdAt: '2026-12-01T08:00:00Z', isMock: false, photoUri: 'file:///a.jpg', severity: { level: 'severe', affectedPercent: 31 } },
+    { id: 'd2', plantId: 'p1', label: 'Tomato___healthy', crop: 'Tomato', condition: 'healthy', status: 'Healthy', confidence: 0.88, createdAt: '2026-12-14T08:00:00Z', isMock: false, photoUri: 'file:///b.jpg', heatmap: 'data:image/jpeg;base64,AAAA' },
+  );
+  data.plans.push({ id: 'pl', plantId: 'p1', diagnosisId: 'd1', guidanceId: 'g', source: 'Knowledge base', markdown: '', tasks: [{ id: 't', text: 'Remove spotted leaves', done: true }], createdAt: '2026-12-01T09:00:00Z', schedule: { createdAt: '', source: '', slots: [{ id: 's1', date: '2026-12-02', time: 420, task: 'x', reason: '', kind: 'water', done: true }, { id: 's2', date: '2026-12-03', time: 420, task: 'y', reason: '', kind: 'water' }] } });
+  data.journal.push({ id: 'j', plantId: 'p1', kind: 'note', text: 'New leaves look clean & green', createdAt: '2026-12-10T00:00:00Z' });
+  assert.deepEqual(reportPhotoUris(data, 'p1'), ['file:///a.jpg', 'file:///b.jpg']);
+  const html = buildReportHtml(data, 'p1', { 'file:///a.jpg': 'data:image/jpeg;base64,BBBB', 'file:///b.jpg': 'data:image/jpeg;base64,CCCC' }, new Date('2026-12-16T00:00:00Z'));
+  assert.ok(html.startsWith('<!DOCTYPE html>'));
+  assert.ok(html.includes('Tomato &lt;1&gt;'), 'names are escaped');
+  assert.ok(html.includes('Before and after') && html.includes('BBBB') && html.includes('CCCC'));
+  assert.ok(html.includes('Severe · 31%') && html.includes('91%'));
+  assert.ok(html.includes('1 of 2 schedule steps done (50%)'));
+  assert.ok(html.includes('New leaves look clean &amp; green'));
+  assert.ok(html.includes('AAAA'), 'latest heatmap is shown');
+  assert.ok(!html.includes('file:///'), 'no phone file paths in the PDF');
+  assert.throws(() => buildReportHtml(data, 'missing', {}));
+});

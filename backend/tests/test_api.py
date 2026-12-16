@@ -195,3 +195,81 @@ def test_a_failing_heatmap_never_fails_the_diagnosis(monkeypatch):
     monkeypatch.setattr(heatmap, "class_activation_map", boom)
     r = post(LEAF.read_bytes())
     assert r.status_code == 200 and r.json()["heatmap"] is None
+
+
+# --- Severity estimate (severity.py) --------------------------------------------
+
+import severity  # noqa: E402
+
+LEAF_PHOTO = Path(__file__).parent / "fixtures" / "tomato_early_blight.jpg"
+
+
+def _leaf(spots):
+    """A green leaf on grey with `spots` brown squares: a known affected share."""
+    from PIL import ImageDraw
+    img = Image.new("RGB", (200, 200), (128, 128, 128))
+    d = ImageDraw.Draw(img)
+    d.ellipse((20, 20, 180, 180), fill=(40, 140, 40))
+    for i in range(spots):
+        x, y = 50 + (i % 4) * 25, 50 + (i // 4) * 25
+        d.rectangle((x, y, x + 18, y + 18), fill=(120, 70, 20))
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def test_severity_grows_with_the_spots():
+    clean, few, many = (severity.measure(_leaf(n))[0] for n in (0, 2, 16))
+    assert clean < 1.0 < few < many
+    assert severity.level_for(few) == "mild" and severity.level_for(many) == "severe"
+
+
+def test_severity_levels():
+    assert [severity.level_for(p) for p in (0, 9.9, 10, 24.9, 25, 80)] == [
+        "mild", "mild", "moderate", "moderate", "severe", "severe"]
+
+
+def test_healthy_leaves_and_non_leaves_get_no_severity():
+    assert severity.severity_for(_leaf(5), "Tomato___healthy") is None
+    assert severity.severity_for(jpeg((128, 128, 128)), "Tomato___Early_blight") is None
+
+
+def test_diagnosis_carries_severity():
+    r = post(LEAF_PHOTO.read_bytes())
+    assert r.status_code == 200
+    s = r.json()["severity"]
+    assert s["level"] in ("mild", "moderate", "severe") and 0 <= s["affected_percent"] <= 100
+
+
+def test_ask_ai_prompt_mentions_severity(monkeypatch):
+    seen = {}
+
+    class Fake:
+        def create(self, **kw):
+            seen["prompt"] = kw["messages"][1]["content"]
+            msg = type("M", (), {"content": "plan"})
+            return type("R", (), {"choices": [type("C", (), {"message": msg})]})
+
+    monkeypatch.setattr(main.client.chat, "completions", Fake())
+    r = client.post("/ask-ai", json={"disease_name": "Tomato Early blight", "severity": "severe", "affected_percent": 31.4})
+    assert r.status_code == 200 and "severe (about 31% of the leaf" in seen["prompt"]
+    assert client.post("/ask-ai", json={"disease_name": "Tomato Early blight"}).status_code == 200
+    assert "infection looks" not in seen["prompt"]
+    assert client.post("/ask-ai", json={"disease_name": "x", "severity": "extreme"}).status_code == 422
+
+
+def test_ask_ai_can_answer_in_malay(monkeypatch):
+    seen = {}
+
+    class Fake:
+        def create(self, **kw):
+            seen["system"] = kw["messages"][0]["content"]
+            msg = type("M", (), {"content": "pelan"})
+            return type("R", (), {"choices": [type("C", (), {"message": msg})]})
+
+    monkeypatch.setattr(main.client.chat, "completions", Fake())
+    assert client.post("/ask-ai", json={"disease_name": "Tomato Early blight", "language": "ms"}).status_code == 200
+    assert "Bahasa Melayu" in seen["system"]
+    assert client.post("/ask-ai", json={"disease_name": "Tomato Early blight"}).status_code == 200
+    assert "Bahasa Melayu" not in seen["system"]
+    assert client.post("/ask-ai", json={"disease_name": "x", "language": "fr"}).status_code == 422

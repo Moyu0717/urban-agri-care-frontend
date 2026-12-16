@@ -1,4 +1,5 @@
-import type { Routine, ScheduleSlot } from '../../types/models';
+import type { Routine, ScheduleSlot, SeverityLevel } from '../../types/models';
+import { inspectEveryDays } from '../care/severity';
 
 /**
  * On-device routine planner (demo stand-in for an AI endpoint).
@@ -41,10 +42,11 @@ export function pickTasks(tasks: string[]): string[] {
 
 export function classifyTask(task: string): ScheduleSlot['kind'] {
   const t = task.toLowerCase();
-  if (/water|irrigat|moist/.test(t)) return 'water';
-  if (/spray|fungicide|pesticide|apply|copper|neem|treat/.test(t)) return 'treat';
-  if (/remove|prune|cut|destroy|trim|clear/.test(t)) return 'prune';
-  if (/inspect|check|monitor|observe|photo|record|look/.test(t)) return 'inspect';
+  // English and Bahasa Melayu wording.
+  if (/water|irrigat|moist|siram|pengairan|lembap/.test(t)) return 'water';
+  if (/spray|fungicide|pesticide|apply|copper|neem|treat|sembur|fungisid|racun|kuprum|bakterisid|rawat/.test(t)) return 'treat';
+  if (/remove|prune|cut|destroy|trim|clear|buang|cantas|potong|musnah/.test(t)) return 'prune';
+  if (/inspect|check|monitor|observe|photo|record|look|periksa|pantau|gambar|lihat/.test(t)) return 'inspect';
   return 'general';
 }
 
@@ -71,7 +73,8 @@ const reasons: Record<ScheduleSlot['kind'], { morning: string; evening: string; 
   general: { morning: 'Fits before your day starts.', evening: 'Fits in your free time after work.', off: 'Scheduled on your day off.' },
 };
 
-export function generateSchedule(tasks: string[], routine: Routine, start: Date, days = 7): ScheduleSlot[] {
+/** `severity` sets how often "check the plant" steps come: every day when severe, every 3 days when mild. */
+export function generateSchedule(tasks: string[], routine: Routine, start: Date, days = 7, severity?: SeverityLevel): ScheduleSlot[] {
   const slots: ScheduleSlot[] = [];
   const first = new Date(start); first.setHours(0, 0, 0, 0);
   const offDays = Array.from({ length: days }, (_, i) => i).filter((i) => !routine.workDays.includes(new Date(first.getTime() + i * 86400000).getDay()));
@@ -79,7 +82,7 @@ export function generateSchedule(tasks: string[], routine: Routine, start: Date,
   const nowMinutes = start.getHours() * 60 + start.getMinutes();
   pickTasks(tasks).forEach((task, taskIndex) => {
     const kind = classifyTask(task);
-    const step = everyDays[kind];
+    const step = kind === 'inspect' && severity ? inspectEveryDays[severity] : everyDays[kind];
     // Heavier work (treat/prune) is anchored on the first day off when one exists.
     const anchor = (kind === 'treat' || kind === 'prune') && offDays.length ? offDays[0] % step : 0;
     for (let i = anchor; i < days; i += step) {

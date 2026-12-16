@@ -118,6 +118,8 @@ export function setThemePref(pref: ThemePref): void {
   try { saveThemePref(pref); } catch { /* still applied for this session */ }
   apply();
 }
+/** Redraws every screen (used when the app language changes). */
+export function redrawAll(): void { apply(); }
 export const subscribeTheme = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 export const themeVersion = () => version;
 

@@ -97,7 +97,8 @@ export default function RoutinePlanner() {
   /** Generate / Regenerate: a fresh week from the routine, saved straight away, then Home. */
   const generate = async () => {
     if (!tasks.length) return setMessage('No tasks or guidance steps to schedule. Add tasks to the Care Plan first.');
-    const made = generateSchedule(tasks, routine, new Date());
+    const severity = data.diagnoses.find((item) => item.id === plan?.diagnosisId)?.severity?.level;
+    const made = generateSchedule(tasks, routine, new Date(), 7, severity);
     setSlots(made); setOpenId('');
     await persist(made, routine);
   };

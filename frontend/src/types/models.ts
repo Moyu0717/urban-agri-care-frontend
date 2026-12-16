@@ -1,9 +1,12 @@
 export type GuidanceMode = 'quick' | 'advanced';
 export type Guidance = { id: string; diagnosisId: string; label: string; mode: GuidanceMode; markdown: string; source: string; retrievedAt: string; isMock: boolean; tasks?: string[] };
 export type DiagnosisStatus = 'Healthy' | 'Unhealthy' | 'Uncertain';
+export type SeverityLevel = 'mild' | 'moderate' | 'severe';
+/** Share of the leaf that looks diseased (backend colour analysis of the photo). Absent for healthy leaves. */
+export type Severity = { level: SeverityLevel; affectedPercent: number };
 /** What the user says the leaf really has. `share` = they agreed to send it for model retraining. */
 export type Correction = { label: string; condition: string; status: DiagnosisStatus; share: boolean; createdAt: string; sentAt?: string };
-export type Diagnosis = { id: string; label: string; crop: string; condition: string; status: DiagnosisStatus; confidence?: number; createdAt: string; isMock: boolean; plantId?: string; photoUri?: string; correction?: Correction; /** Grad-CAM picture from the backend: the photo with the spots the model looked at coloured in (data URL). */ heatmap?: string };
+export type Diagnosis = { id: string; label: string; crop: string; condition: string; status: DiagnosisStatus; confidence?: number; createdAt: string; isMock: boolean; plantId?: string; photoUri?: string; correction?: Correction; /** Grad-CAM picture from the backend: the photo with the spots the model looked at coloured in (data URL). */ heatmap?: string; severity?: Severity };
 export type Plant = { id: string; name: string; crop: string; createdAt: string };
 export type CareTask = { id: string; text: string; done: boolean; completedAt?: string };
 /** Daily routine in minutes since midnight. workDays uses JS day numbers (0 = Sunday). */

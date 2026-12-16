@@ -6,6 +6,7 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { router } from 'expo-router';
 import { FadeIn, PressScale, useToastMessage } from './Motion';
 import { font, shadow, statusColors, theme, type, lineHeight, themed } from '../theme';
+import { t } from '../i18n';
 
 /** Ionicons name, or `mci:<name>` for a MaterialCommunityIcons glyph (used for crop shapes Ionicons lacks). */
 export type IconName = ComponentProps<typeof Ionicons>['name'] | `mci:${ComponentProps<typeof MaterialCommunityIcons>['name']}`;
@@ -45,12 +46,12 @@ export function Page({ title, subtitle, back = false, tab, right, hero, tint, ch
     <ScrollView contentContainerStyle={[s.content, tab && { paddingBottom: 120 }]} keyboardShouldPersistTaps="handled">
       {back || right ? <View style={s.topBar}>
         {back ? <RoundButton icon="chevron-back" label="Back" onPress={goBack} /> : <View />}
-        {back && title ? <Text style={s.topTitle} numberOfLines={1}>{title}</Text> : null}
+        {back && title ? <Text style={s.topTitle} numberOfLines={1}>{t(title)}</Text> : null}
         <View style={s.topRight}>{right}{back ? <RoundButton icon="home-outline" label="Home" onPress={goHome} /> : null}{!right && !back ? <View style={{ width: 36 }} /> : null}</View>
       </View> : null}
       {hero}
-      {!back && title ? <Text style={s.title}>{title}</Text> : null}
-      {subtitle ? <Text style={s.subtitle}>{subtitle}</Text> : null}
+      {!back && title ? <Text style={s.title}>{t(title)}</Text> : null}
+      {subtitle ? <Text style={s.subtitle}>{t(subtitle)}</Text> : null}
       <FadeIn>{children}</FadeIn>
     </ScrollView>
     {tab ? <TabBar active={tab} /> : null}
@@ -63,10 +64,10 @@ export function TabBar({ active }: { active: TabKey }) {
       {tabs.map((tab) => {
         const on = tab.key === active;
         // Scan is the main action: a raised round button in the middle of the bar.
-        if (tab.key === 'scan') return <View key={tab.key} style={s.tab}><Pressable accessibilityRole="button" accessibilityLabel="Scan a leaf" onPress={() => router.push('/scan')} style={({ pressed }) => [s.scanFab, pressed && { transform: [{ scale: 0.94 }] }]}><Icon name="scan" size={26} color="#fff" /></Pressable></View>;
-        return <Pressable key={tab.key} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={tab.label} onPress={() => { if (!on && tab.path !== '/scan') goTab(tab.path, active); }} style={s.tab}>
+        if (tab.key === 'scan') return <View key={tab.key} style={s.tab}><Pressable accessibilityRole="button" accessibilityLabel={t('Scan a leaf')} onPress={() => router.push('/scan')} style={({ pressed }) => [s.scanFab, pressed && { transform: [{ scale: 0.94 }] }]}><Icon name="scan" size={26} color="#fff" /></Pressable></View>;
+        return <Pressable key={tab.key} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={t(tab.label)} onPress={() => { if (!on && tab.path !== '/scan') goTab(tab.path, active); }} style={s.tab}>
           <View style={[s.tabIcon, on && s.tabIconOn]}><Icon name={on ? tab.activeIcon : tab.icon} size={19} color={on ? '#fff' : theme.muted} /></View>
-          <Text style={[s.tabLabel, on && s.tabLabelOn]}>{tab.label}</Text>
+          <Text style={[s.tabLabel, on && s.tabLabelOn]}>{t(tab.label)}</Text>
         </Pressable>;
       })}
     </View>
@@ -75,16 +76,16 @@ export function TabBar({ active }: { active: TabKey }) {
 
 /** Round icon button. `showLabel` turns it into a pill with the label next to the icon, for actions an icon alone can't explain. */
 export function RoundButton({ icon, label, onPress, filled = false, showLabel = false }: { icon: IconName; label: string; onPress: () => void; filled?: boolean; showLabel?: boolean }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={6} style={({ pressed }) => [showLabel ? s.roundLabelled : s.round, filled && { backgroundColor: theme.primary }, pressed && { opacity: 0.6 }]}>
+  return <Pressable accessibilityRole="button" accessibilityLabel={t(label)} onPress={onPress} hitSlop={6} style={({ pressed }) => [showLabel ? s.roundLabelled : s.round, filled && { backgroundColor: theme.primary }, pressed && { opacity: 0.6 }]}>
     <Icon name={icon} size={18} color={filled ? '#fff' : theme.text} />
-    {showLabel ? <Text style={[s.roundText, filled && { color: '#fff' }]}>{label}</Text> : null}
+    {showLabel ? <Text style={[s.roundText, filled && { color: '#fff' }]}>{t(label)}</Text> : null}
   </Pressable>;
 }
 
 export function Button({ label, onPress, outline = false, disabled = false, icon, small = false, color }: { label: string; onPress: () => void; outline?: boolean; disabled?: boolean; icon?: IconName; small?: boolean; color?: string }) {
   return <PressScale accessibilityRole="button" disabled={disabled} onPress={onPress} style={[s.button, color ? { backgroundColor: color } : null, small && s.buttonSmall, outline && s.outline, outline && color ? { borderColor: color } : null]}>
     {icon ? <Icon name={icon} size={small ? 15 : 17} color={outline ? color ?? theme.primary : '#fff'} /> : null}
-    <Text style={[s.buttonText, small && { fontFamily: font.regular, fontSize: type.small }, outline && s.outlineText, outline && color ? { color } : null]}>{label}</Text>
+    <Text style={[s.buttonText, small && { fontFamily: font.regular, fontSize: type.small }, outline && s.outlineText, outline && color ? { color } : null]}>{t(label)}</Text>
   </PressScale>;
 }
 
@@ -95,8 +96,8 @@ export function Info({ children }: PropsWithChildren) { return <Text style={s.in
 
 export function SectionTitle({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) {
   return <View style={s.section}>
-    <Text style={s.sectionTitle}>{title}</Text>
-    {action && onAction ? <Pressable accessibilityRole="button" onPress={onAction} hitSlop={8} style={s.sectionAction}><Text style={s.sectionActionText}>{action}</Text><Icon name="arrow-forward" size={14} color={theme.muted} /></Pressable> : null}
+    <Text style={s.sectionTitle}>{t(title)}</Text>
+    {action && onAction ? <Pressable accessibilityRole="button" onPress={onAction} hitSlop={8} style={s.sectionAction}><Text style={s.sectionActionText}>{t(action)}</Text><Icon name="arrow-forward" size={14} color={theme.muted} /></Pressable> : null}
   </View>;
 }
 
@@ -104,7 +105,7 @@ export function SectionTitle({ title, action, onAction }: { title: string; actio
 export function Chip({ icon, label, active = false, onPress }: { icon: IconName; label: string; active?: boolean; onPress: () => void }) {
   return <PressScale accessibilityRole="button" accessibilityState={{ selected: active }} onPress={onPress} scaleTo={0.9} style={s.chip}>
     <View style={[s.chipBox, active && s.chipBoxOn]}><Icon name={icon} size={24} color={active ? '#fff' : theme.primary} /></View>
-    <Text style={[s.chipLabel, active && { color: theme.text, fontFamily: font.semibold }]} numberOfLines={2}>{label}</Text>
+    <Text style={[s.chipLabel, active && { color: theme.text, fontFamily: font.semibold }]} numberOfLines={2}>{t(label)}</Text>
   </PressScale>;
 }
 
@@ -113,13 +114,13 @@ export function Chip({ icon, label, active = false, onPress }: { icon: IconName;
 export function Choice({ label, active, onPress, icon, fill = false }: { label: string; active: boolean; onPress: () => void; icon?: IconName; fill?: boolean }) {
   return <Pressable accessibilityRole="radio" accessibilityState={{ selected: active }} onPress={onPress} style={[s.choice, fill && s.choiceFill, active && s.choiceOn]}>
     <Icon name={active ? 'checkmark-circle' : (icon ?? 'ellipse-outline')} size={18} color={active ? '#fff' : theme.sage} />
-    <Text style={[s.choiceText, active && { color: '#fff' }]} numberOfLines={fill ? 1 : undefined} adjustsFontSizeToFit={fill} minimumFontScale={0.75}>{label}</Text>
+    <Text style={[s.choiceText, active && { color: '#fff' }]} numberOfLines={fill ? 1 : undefined} adjustsFontSizeToFit={fill} minimumFontScale={0.75}>{t(label)}</Text>
   </Pressable>;
 }
 
 export function Pill({ label, tone = 'green', icon }: { label: string; tone?: 'green' | 'warn' | 'danger' | 'neutral'; icon?: IconName }) {
   const colors = { green: [statusColors('Healthy').soft, statusColors('Healthy').main], warn: [statusColors('Uncertain').soft, statusColors('Uncertain').main], danger: [statusColors('Unhealthy').soft, statusColors('Unhealthy').main], neutral: [theme.surfaceAlt, theme.muted] }[tone];
-  return <View style={[s.pill, { backgroundColor: colors[0] }]}>{icon ? <Icon name={icon} size={13} color={colors[1]} /> : null}<Text style={[s.pillText, { color: colors[1] }]}>{label}</Text></View>;
+  return <View style={[s.pill, { backgroundColor: colors[0] }]}>{icon ? <Icon name={icon} size={13} color={colors[1]} /> : null}<Text style={[s.pillText, { color: colors[1] }]}>{t(label)}</Text></View>;
 }
 
 /** Cart-style list row: soft thumbnail, title, subtitle and trailing content. */
@@ -166,7 +167,7 @@ export function Banner({ text, tone = 'demo' }: { text: string; tone?: 'demo' | 
   const bg = tone === 'error' ? theme.dangerSoft : tone === 'ok' ? theme.primarySoft : theme.demoBackground;
   const fg = tone === 'error' ? theme.danger : tone === 'ok' ? theme.primary : theme.demoText;
   const icon: IconName = tone === 'error' ? 'alert-circle-outline' : tone === 'ok' ? 'checkmark-circle-outline' : 'flask-outline';
-  return <FadeIn distance={8} style={[s.banner, { backgroundColor: bg }]}><Icon name={icon} size={17} color={fg} /><Text style={[s.bannerText, { color: fg }]}>{text}</Text></FadeIn>;
+  return <FadeIn distance={8} style={[s.banner, { backgroundColor: bg }]}><Icon name={icon} size={17} color={fg} /><Text style={[s.bannerText, { color: fg }]}>{t(text)}</Text></FadeIn>;
 }
 
 /** Picks a banner tone for a status message: green for confirmed saves, amber for everything else. */

@@ -12,6 +12,7 @@ import type { LocalData } from '../types/models';
 import { cropIcon } from '../utils/crops';
 import { useLocalStore } from '../services/storage/LocalStore';
 import { font, setThemePref, shadow, theme, themePref, type, statusTone, type ThemePref, themed } from '../theme';
+import { lang, setLang, t } from '../i18n';
 import { displayCondition } from '../data/labels';
 import { effective } from '../services/feedback/corrections';
 import { useThemeVersion } from '../useThemeVersion';
@@ -97,17 +98,20 @@ export default function SavedPlants() {
       return <Pressable key={plant.id} accessibilityRole="button" onPress={() => router.push({ pathname: '/journal', params: { plantId: plant.id } })} style={({ pressed }) => [s.card, pressed && { opacity: 0.7 }]}>
         <View style={s.image}>{photo ? <PersistedPhoto uri={photo} height={120} cover /> : <Icon name={cropIcon(plant.crop)} size={44} />}</View>
         <Text style={s.name} numberOfLines={1}>{plant.name}</Text>
-        <Text style={s.crop} numberOfLines={1}>{plant.crop}</Text>
+        <Text style={s.crop} numberOfLines={1}>{t(plant.crop)}</Text>
         <View style={s.meta}>
           {latest ? <Pill label={displayCondition(latest.condition)} tone={statusTone(latest.status)} /> : null}
           {steps.length ? <Pill label={`${done}/${steps.length}`} tone="neutral" icon="checkmark-done-outline" /> : null}
         </View>
       </Pressable>;
-    })}</View> : <View style={s.empty}><Icon name="bookmark-outline" size={28} color={theme.sage} /><Info>No saved plants yet.</Info></View>}
+    })}</View> : <View style={s.empty}><Icon name="bookmark-outline" size={28} color={theme.sage} /><Info>{t('No saved plants yet.')}</Info></View>}
     <Button label="Photo Gallery" icon="images-outline" onPress={() => router.push('/gallery')} outline />
     <SectionTitle title="Appearance" />
     <View style={s.themeRow}>{([['system', 'Phone setting', 'phone-portrait-outline'], ['light', 'Light', 'sunny-outline'], ['dark', 'Dark', 'moon-outline']] as const).map(([pref, label, icon]) =>
       <Choice key={pref} fill label={label} icon={icon} active={themePref === pref} onPress={() => setTheme(pref)} />)}</View>
+    <SectionTitle title="Language" />
+    <View style={s.themeRow}>{([['en', 'English'], ['ms', 'Bahasa Melayu']] as const).map(([value, label]) =>
+      <Choice key={value} fill label={label} icon="language-outline" active={lang === value} onPress={() => setLang(value)} />)}</View>
     <SectionTitle title="Backup & restore" />
     <View style={s.dataCard}>
       <View style={s.dataHead}>

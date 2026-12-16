@@ -32,6 +32,8 @@
 import { Platform } from 'react-native';
 import type * as NotificationsModule from 'expo-notifications';
 import type { ScheduleSlot } from '../../types/models';
+import { reminderPlan } from '../weather/advice';
+import { cachedForecast } from '../weather/forecast';
 
 type NotificationsApi = typeof NotificationsModule;
 let loaded: NotificationsApi | null | undefined;
@@ -138,18 +140,15 @@ export async function syncSlotReminders(
   if (!on || Platform.OS === 'web') return [];
 
   await ensurePermission(Notifications);
-  const now = Date.now();
-  const due = slots
-    .map((slot) => ({ slot, date: slotDate(slot) }))
-    .filter((item) => !item.slot.done && item.date.getTime() > now)
-    .slice(0, 40);
+  // Weather-aware: no watering reminder on a rainy day, and a fungus warning on humid days (last saved forecast).
+  const due = reminderPlan(slots, await cachedForecast(), plantName);
 
   return Promise.all(
-    due.map(({ slot, date }) =>
+    due.map(({ body, date }) =>
       Notifications.scheduleNotificationAsync({
         content: {
           title: plantName,
-          body: slot.task,
+          body,
           sound: true,
         },
         trigger: {

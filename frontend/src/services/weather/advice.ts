@@ -1,0 +1,65 @@
+import type { ScheduleSlot } from '../../types/models';
+import { t } from '../../i18n';
+
+/** One day of the Open-Meteo forecast. */
+export type WeatherDay = { date: string; rainMm: number; rainChance: number; humidity: number; tempMax: number; code: number };
+export type Forecast = { fetchedAt: string; place: string; approximate: boolean; days: WeatherDay[] };
+
+/** Rain that waters the plants for you: skip that day's watering. */
+export const RAIN_SKIP_MM = 5;
+/** Long humid, warm days are when leaf fungi (blights, spots, mould, blast) spread fastest. */
+export const FUNGUS_HUMIDITY = 85;
+export const FUNGUS_TEMP: [number, number] = [18, 33];
+
+export const rainyDay = (day?: WeatherDay) => !!day && day.rainMm >= RAIN_SKIP_MM;
+export const fungusRisk = (day?: WeatherDay) => !!day && day.humidity >= FUNGUS_HUMIDITY && day.tempMax >= FUNGUS_TEMP[0] && day.tempMax <= FUNGUS_TEMP[1];
+
+/** The forecast for a yyyy-mm-dd date, if it has one. */
+export const dayOf = (forecast: Forecast | null | undefined, date: string) => forecast?.days.find((day) => day.date === date);
+
+/** A watering step on a day with enough rain: it is skipped (no reminder, marked on the list). */
+export const skipForRain = (slot: Pick<ScheduleSlot, 'kind' | 'date'>, forecast: Forecast | null | undefined) => slot.kind === 'water' && rainyDay(dayOf(forecast, slot.date));
+
+/** Plain advice for one day, for the Home card. */
+export function adviceFor(day: WeatherDay, plantNames: string[]): { icon: 'rainy' | 'water' | 'sunny' | 'cloudy'; text: string; warn: boolean } {
+  const who = plantNames.length === 0 ? t('your plants') : plantNames.length === 1 ? plantNames[0] : t('{a} and {b}', { a: plantNames.slice(0, -1).join(', '), b: plantNames[plantNames.length - 1] });
+  const rain = rainyDay(day);
+  const fungus = fungusRisk(day);
+  if (rain && fungus) return { icon: 'rainy', warn: true, text: t('About {mm} mm of rain: skip watering today. Humid too ({h}%), so fungus can spread: check {who} for new spots.', { mm: Math.round(day.rainMm), h: Math.round(day.humidity), who }) };
+  if (rain) return { icon: 'rainy', warn: false, text: t('About {mm} mm of rain expected: skip watering today.', { mm: Math.round(day.rainMm) }) };
+  if (fungus) return { icon: 'water', warn: true, text: t('Humid day ({h}%): high fungus risk. Check {who} for new spots and keep the leaves dry.', { h: Math.round(day.humidity), who }) };
+  if (day.tempMax >= 33) return { icon: 'sunny', warn: false, text: t('Hot day ({t}°C): water early in the morning at the base.', { t: Math.round(day.tempMax) }) };
+  return { icon: day.rainChance >= 50 ? 'cloudy' : 'sunny', warn: false, text: t('Normal day: follow your care steps as planned.') };
+}
+
+/** Open-Meteo daily answer -> days. Throws on a shape it does not know. */
+export function adaptForecast(value: unknown, place: string, approximate: boolean, now = new Date()): Forecast {
+  const daily = (value as { daily?: Record<string, unknown> } | null)?.daily;
+  const list = (key: string) => (Array.isArray(daily?.[key]) ? (daily![key] as unknown[]) : null);
+  const time = list('time');
+  if (!time || !time.every((t) => typeof t === 'string')) throw new Error('Weather answer has no days.');
+  const num = (key: string, i: number) => { const v = list(key)?.[i]; return typeof v === 'number' && Number.isFinite(v) ? v : 0; };
+  const days = (time as string[]).map((date, i) => ({ date, rainMm: num('precipitation_sum', i), rainChance: num('precipitation_probability_max', i), humidity: num('relative_humidity_2m_mean', i), tempMax: num('temperature_2m_max', i), code: num('weather_code', i) }));
+  return { fetchedAt: now.toISOString(), place, approximate, days };
+}
+
+export function forecastUrl(latitude: number, longitude: number) {
+  // Rounded to about 1 km: enough for the weather, and the exact position never leaves the phone.
+  const lat = latitude.toFixed(2); const lon = longitude.toFixed(2);
+  return `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&daily=precipitation_sum,precipitation_probability_max,relative_humidity_2m_mean,temperature_2m_max,weather_code&timezone=auto&forecast_days=7`;
+}
+
+/**
+ * What the reminders should say: every future, unfinished step, except watering on a rainy day, plus one
+ * "fungus risk" warning on each humid day of the schedule (at that day's first step, or 08:00).
+ */
+export function reminderPlan(slots: ScheduleSlot[], forecast: Forecast | null | undefined, plantName: string, now = Date.now()): { date: Date; body: string }[] {
+  const at = (date: string, minutes: number) => { const [y, m, d] = date.split('-').map(Number); return new Date(y, (m || 1) - 1, d || 1, Math.floor(minutes / 60), minutes % 60, 0, 0); };
+  const steps = slots.filter((slot) => !slot.done && !skipForRain(slot, forecast)).map((slot) => ({ date: at(slot.date, slot.time), body: slot.task }));
+  const days = [...new Set(slots.map((slot) => slot.date))];
+  const warnings = days.filter((date) => fungusRisk(dayOf(forecast, date))).map((date) => {
+    const first = Math.min(...slots.filter((slot) => slot.date === date).map((slot) => slot.time));
+    return { date: at(date, Number.isFinite(first) ? Math.max(0, first - 5) : 8 * 60), body: t("Humid day: high fungus risk. Check {plant}'s leaves for new spots.", { plant: plantName }) };
+  });
+  return [...steps, ...warnings].filter((item) => item.date.getTime() > now).sort((a, b) => a.date.getTime() - b.date.getTime()).slice(0, 40);
+}

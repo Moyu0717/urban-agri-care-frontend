@@ -106,9 +106,12 @@ import { useToggleSlot } from '../services/routine/useToggleSlot';
 import { cropIcon } from '../utils/crops';
 import { greetingFor } from '../utils/dates';
 import { livePlans } from '../services/storage/planUpdates';
+import WeatherCard, { useForecast } from '../components/WeatherCard';
+import { skipForRain } from '../services/weather/advice';
 import { font, isDark, setThemePref, shadow, theme, type, statusColors, themed } from '../theme';
 import { effective } from '../services/feedback/corrections';
 import { useThemeVersion } from '../useThemeVersion';
+import { dateLocale, lang, setLang, t } from '../i18n';
 
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 /** Feature shortcuts under the main scan action (LeafAid-style flow: one big action, then easy entry points). */
@@ -134,7 +137,7 @@ function StartHint() {
   }, [y, reduced]);
   return <View style={s.hint}>
     <Animated.View style={{ transform: [{ translateY: y }] }}><Icon name="arrow-up" size={20} color={theme.primary} /></Animated.View>
-    <Text style={s.hintText}>Start here: tap to scan a leaf</Text>
+    <Text style={s.hintText}>{t('Start here: tap to scan a leaf')}</Text>
   </View>;
 }
 
@@ -148,6 +151,8 @@ export default function Home() {
   const todayTasks = livePlans(data).flatMap((plan) => (plan.schedule?.slots ?? []).filter((slot) => slot.date === today).map((slot) => ({ ...slot, planId: plan.id, plant: data.plants.find((p) => p.id === plan.plantId)?.name ?? 'Plant' }))).sort((a, b) => a.time - b.time);
 
   const toggleSlot = useToggleSlot();
+  const forecast = useForecast();
+  const carePlants = [...new Set(livePlans(data).filter((plan) => plan.schedule?.slots.length).map((plan) => data.plants.find((p) => p.id === plan.plantId)?.name).filter((name): name is string => !!name))];
   // When today is free, the next upcoming step is shown instead, so the Home page is never a dead end.
   const nextTask = livePlans(data).flatMap((plan) => (plan.schedule?.slots ?? []).filter((slot) => slot.date > today && !slot.done).map((slot) => ({ ...slot, plant: data.plants.find((p) => p.id === plan.plantId)?.name ?? 'Plant' })))
     .sort((a, b) => a.date.localeCompare(b.date) || a.time - b.time)[0];
@@ -167,6 +172,7 @@ export default function Home() {
   const [lastDone, setLastDone] = useState(allDone);
   if (allDone !== lastDone) { setLastDone(allDone); if (allDone) setCelebrate(true); }
   const toast = useToast();
+  const toggleLang = () => { const next = lang === 'ms' ? 'en' : 'ms'; setLang(next); toast(next === 'ms' ? 'Bahasa: Bahasa Melayu' : 'Language: English', 'language'); };
   const toggleTheme = () => { setThemePref(isDark ? 'light' : 'dark'); toast(isDark ? 'Dark mode on' : 'Light mode on', isDark ? 'moon' : 'sunny'); };
 
   const welcomeSeen = useWelcomeSeen();
@@ -174,50 +180,53 @@ export default function Home() {
 
   return <Page tab="home">
     <View style={s.header}>
-      <View style={{ flex: 1 }}><Text style={s.hello} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{greeting()}</Text></View>
-      {week.length ? <PopIn key={streak}><PressScale accessibilityRole="button" accessibilityLabel={`${streak}-day streak`} scaleTo={0.94} onPress={() => router.push('/schedule')} style={[s.streakPill, streak > 0 && s.streakPillOn]}>
+      <View style={{ flex: 1 }}><Text style={s.hello} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{t(greeting())}</Text></View>
+      {week.length ? <PopIn key={streak}><PressScale accessibilityRole="button" accessibilityLabel={t('{n}-day streak', { n: streak })} scaleTo={0.94} onPress={() => router.push('/schedule')} style={[s.streakPill, streak > 0 && s.streakPillOn]}>
         <Icon name={streak ? 'flame' : 'flame-outline'} size={18} color={FLAME} />
-        <Text style={s.streakText}>{streak}-day streak</Text>
+        <Text style={s.streakText}>{t('{n}-day streak', { n: streak })}</Text>
       </PressScale></PopIn> : null}
+      <RoundButton icon="language-outline" label={lang === 'ms' ? 'English' : 'Bahasa Melayu'} onPress={toggleLang} />
       <RoundButton icon={isDark ? 'sunny-outline' : 'moon-outline'} label={isDark ? 'Light mode' : 'Dark mode'} onPress={toggleTheme} />
       <RoundButton icon="help-outline" label="How to use" onPress={() => router.push({ pathname: '/welcome', params: { replay: '1' } })} />
     </View>
 
-    <FadeIn><PressScale accessibilityRole="button" accessibilityLabel="Check Plant Health" scaleTo={0.97} onPress={() => router.push('/scan')} style={s.scanCard}>
+    <FadeIn><PressScale accessibilityRole="button" accessibilityLabel={t('Check Plant Health')} scaleTo={0.97} onPress={() => router.push('/scan')} style={s.scanCard}>
       <View style={s.checkIcon}><Icon name="scan" size={26} color={theme.primary} /></View>
-      <Text style={s.checkText}>Check Plant Health</Text>
+      <Text style={s.checkText}>{t('Check Plant Health')}</Text>
       <Icon name="arrow-forward" size={20} color="#fff" />
     </PressScale></FadeIn>
     {data.diagnoses.length === 0 ? <StartHint /> : null}
     <View style={s.features}>
-      {features.map((item, index) => <FadeIn key={item.path} delay={60 + index * 50} style={{ flex: 1 }}><PressScale accessibilityRole="button" accessibilityLabel={item.label} scaleTo={0.95} onPress={() => router.push(item.path)} style={s.feature}>
+      {features.map((item, index) => <FadeIn key={item.path} delay={60 + index * 50} style={{ flex: 1 }}><PressScale accessibilityRole="button" accessibilityLabel={t(item.label)} scaleTo={0.95} onPress={() => router.push(item.path)} style={s.feature}>
         <View style={s.featureIcon}><Icon name={item.icon} size={22} /></View>
-        <Text style={s.featureText} numberOfLines={2}>{item.label}</Text>
+        <Text style={s.featureText} numberOfLines={2}>{t(item.label)}</Text>
       </PressScale></FadeIn>)}
     </View>
 
     {error ? <Text style={s.error}>{error}</Text> : null}
+    <WeatherCard forecast={forecast} today={today} plantNames={carePlants} />
 
     <SectionTitle title={todayTasks.length ? `Today · ${todayTasks.filter((task) => task.done).length}/${todayTasks.length}` : 'Today'} action={todayTasks.length ? 'Schedule' : undefined} onAction={() => router.push('/schedule')} />
     {todayTasks.length ? <View style={s.progressRow}>
       <View style={{ flex: 1 }}><Progress value={doneToday / todayTasks.length} /></View>
-      <Text style={[s.progressText, allDone && { color: theme.primary }]}>{allDone ? 'All done today' : `${doneToday} of ${todayTasks.length} done`}</Text>
+      <Text style={[s.progressText, allDone && { color: theme.primary }]}>{allDone ? t('All done today') : t('{done} of {total} done', { done: doneToday, total: todayTasks.length })}</Text>
     </View> : null}
     {todayTasks.length ? <View style={s.taskCard}>{shownTasks.map((task, index) => <FadeIn key={`${task.planId}-${task.id}`} delay={160 + index * 60}><PressScale accessibilityRole="button" scaleTo={0.98} onPress={() => router.push({ pathname: '/care-plan', params: { id: task.planId } })} style={[s.task, index > 0 && s.taskDivider]}>
       <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: !!task.done }} accessibilityLabel={task.task} hitSlop={8} onPress={() => void toggleSlot(task.planId, task.id)}><PopIn key={task.done ? 'on' : 'off'}><View style={[s.check, task.done && s.checkOn]}>{task.done ? <Icon name="checkmark" size={14} color="#fff" /> : null}</View></PopIn></Pressable>
       <Text style={s.taskTime}>{formatTime(task.time)}</Text>
-      <View style={{ flex: 1 }}><Text style={[s.taskText, task.done && s.done]} numberOfLines={1}>{task.task}</Text><Text style={s.taskPlant}>{task.plant}</Text></View>
+      <View style={{ flex: 1 }}><Text style={[s.taskText, task.done && s.done]} numberOfLines={1}>{task.task}</Text><Text style={[s.taskPlant, skipForRain(task, forecast) && !task.done && { color: theme.primary }]}>{skipForRain(task, forecast) && !task.done ? `${task.plant} · ${t('Rain expected: you can skip this')}` : task.plant}</Text></View>
+      {skipForRain(task, forecast) && !task.done ? <Icon name="rainy-outline" size={15} color={theme.primary} /> : null}
       {isKeySlot(task) ? <Icon name="star" size={14} color={FLAME} /> : null}
     </PressScale></FadeIn>)}
-      {todayTasks.length > shownTasks.length ? <Pressable accessibilityRole="button" onPress={() => router.push('/schedule')} style={[s.task, s.taskDivider, { justifyContent: 'center' }]}><Text style={s.more}>+{todayTasks.length - shownTasks.length} more</Text></Pressable> : null}
+      {todayTasks.length > shownTasks.length ? <Pressable accessibilityRole="button" onPress={() => router.push('/schedule')} style={[s.task, s.taskDivider, { justifyContent: 'center' }]}><Text style={s.more}>{t('+{n} more', { n: todayTasks.length - shownTasks.length })}</Text></Pressable> : null}
     </View> : <Pressable accessibilityRole="button" onPress={() => router.push(nextTask ? '/schedule' : '/scan')} style={s.empty}><Icon name="sunny-outline" size={24} color={theme.sage} /><Text style={s.emptyText}>{nextTask
-      ? `Nothing to do today. Next: ${new Date(`${nextTask.date}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} ${formatTime(nextTask.time)}, ${nextTask.task} (${nextTask.plant})`
-      : data.plants.length ? 'Nothing to do today.' : 'Nothing to do today. Scan a leaf to start a care plan.'}</Text></Pressable>}
+      ? t('Nothing to do today. Next: {when}, {task} ({plant})', { when: `${new Date(`${nextTask.date}T00:00:00`).toLocaleDateString(dateLocale(), { weekday: 'short', day: 'numeric', month: 'short' })} ${formatTime(nextTask.time)}`, task: nextTask.task, plant: nextTask.plant })
+      : t(data.plants.length ? 'Nothing to do today.' : 'Nothing to do today. Scan a leaf to start a care plan.')}</Text></Pressable>}
 
     <SectionTitle title="My Plants" action={data.plants.length ? 'View All' : undefined} onAction={() => router.navigate('/plants')} />
     {data.plants.length > 3 ? <View style={s.search}>
       <Icon name="search-outline" size={18} color={theme.muted} />
-      <TextInput style={s.searchInput} placeholder="Search your plants" placeholderTextColor={theme.muted} value={query} onChangeText={setQuery} />
+      <TextInput style={s.searchInput} placeholder={t('Search your plants')} placeholderTextColor={theme.muted} value={query} onChangeText={setQuery} />
       {query ? <Pressable accessibilityLabel="Clear search" onPress={() => setQuery('')} hitSlop={8}><Icon name="close-circle" size={18} color={theme.muted} /></Pressable> : null}
     </View> : null}
     {plants.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.plantList}>
@@ -230,10 +239,10 @@ export default function Home() {
         return <FadeIn key={plant.id} delay={80 + index * 70}><PressScale accessibilityRole="button" onPress={() => router.push({ pathname: '/journal', params: { plantId: plant.id } })} style={[s.plantCard, { width: compact ? 104 : 116 }, latest && { borderWidth: 2, borderColor: statusColors(latest.status).main }]}>
           <View style={[s.plantImage, { height: imageH }]}>{photoUri ? <PersistedPhoto uri={photoUri} height={imageH} cover /> : <Icon name={cropIcon(plant.crop)} size={compact ? 28 : 32} />}</View>
           <Text style={s.plantName} numberOfLines={1}>{plant.name}</Text>
-          <View style={s.plantMeta}><Text style={s.plantCrop} numberOfLines={1}>{plant.crop}</Text></View>
+          <View style={s.plantMeta}><Text style={s.plantCrop} numberOfLines={1}>{t(plant.crop)}</Text></View>
         </PressScale></FadeIn>;
       })}
-    </ScrollView> : <Pressable accessibilityRole="button" onPress={() => router.push('/scan')} style={s.empty}><Icon name="add-circle-outline" size={26} color={theme.sage} /><Text style={s.emptyText}>{q ? 'No match.' : 'Scan a leaf to add a plant.'}</Text></Pressable>}
+    </ScrollView> : <Pressable accessibilityRole="button" onPress={() => router.push('/scan')} style={s.empty}><Icon name="add-circle-outline" size={26} color={theme.sage} /><Text style={s.emptyText}>{t(q ? 'No match.' : 'Scan a leaf to add a plant.')}</Text></Pressable>}
 
     <Dialog visible={celebrate} onClose={() => setCelebrate(false)} icon="trophy" title="All done for today!" message={`You finished all ${todayTasks.length} care ${todayTasks.length === 1 ? 'step' : 'steps'}. Your plants thank you.${streak > 1 ? ` That is a ${streak}-day streak.` : ''}`}
       actions={[{ label: 'Nice!', onPress: () => setCelebrate(false) }, { label: 'See schedule', kind: 'plain', onPress: () => { setCelebrate(false); router.push('/schedule'); } }]} />

@@ -192,7 +192,8 @@ import { applyCorrection, effective } from '../services/feedback/corrections';
 import { Dialog, PopIn, PressScale, Sheet, useToast } from '../components/Motion';
 import { useDeleteScan } from '../services/storage/useUndoableDelete';
 import { ApiError } from '../services/api/client';
-import { loadGuidance } from '../services/api/guidance';
+import { loadGuidance, localQuick } from '../services/api/guidance';
+import { severityLabel } from '../services/care/severity';
 import { useLocalStore } from '../services/storage/LocalStore';
 import PlantPicker from '../components/PlantPicker';
 import { resolvePlant, uid } from '../services/plants/resolve';
@@ -200,6 +201,7 @@ import type { CarePlan, GuidanceMode } from '../types/models';
 import { font, shadow, statusColors, statusTone, theme, type, lineHeight, themed } from '../theme';
 import PersistedPhoto from '../components/PersistedPhoto';
 import { useThemeVersion } from '../useThemeVersion';
+import { t } from '../i18n';
 
 export default function Result() {
   useThemeVersion();
@@ -248,6 +250,8 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
   const inFlight = useRef<Partial<Record<GuidanceMode, boolean>>>({});
   const fade = useRef(new Animated.Value(1)).current;
   const guidance = data.guidance.find((item) => item.diagnosisId === id && item.mode === mode);
+  // Bahasa Melayu: quick care from the app's own translation of the same record (with the severity steps).
+  const shownMarkdown = mode === 'quick' && diagnosis ? localQuick({ label: diagnosis.label, severity: diagnosis.correction ? undefined : stored?.severity })?.markdown : undefined;
   useEffect(() => () => { Object.values(controllers.current).forEach((controller) => controller?.abort()); }, [id]);
   const choose = async (next: GuidanceMode, retry = false) => {
     setMode(next); setGuideOpen(true); fade.setValue(0);
@@ -267,6 +271,7 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
   if (!diagnosis) return <Page title="Model Result" back><Banner tone="error" text="Diagnosis not found. Return to Home." /><Button label="Home" icon="home" onPress={goHome} /></Page>;
   const facts: { icon: IconName; label: string; value: string }[] = [
     { icon: cropIcon(diagnosis.crop), label: 'Crop', value: diagnosis.crop },
+    ...(stored?.severity && !diagnosis.correction && diagnosis.status !== 'Healthy' ? [{ icon: 'pulse-outline' as IconName, label: 'Severity', value: `${t(severityLabel[stored.severity.level])} · ${Math.round(stored.severity.affectedPercent)}%` }] : []),
     ...(diagnosis.correction ? [{ icon: 'hardware-chip-outline' as IconName, label: 'Model said', value: stored && stored.crop !== diagnosis.crop ? `${stored.crop} · ${displayCondition(stored.condition)}` : displayCondition(stored?.condition ?? '') }] : diagnosis.confidence !== undefined ? [{ icon: 'analytics-outline' as IconName, label: diagnosis.isMock ? 'Confidence (mock)' : 'Confidence', value: `${Math.round(diagnosis.confidence * 100)}%` }] : []),
   ];
   const tone = statusColors(diagnosis.status);
@@ -277,7 +282,7 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
     if (existing) { setGuideOpen(false); return router.push({ pathname: '/care-plan', params: { id: existing.id } }); }
     const chosen = resolvePlant(data, plantName, plantSel, diagnosis.crop);
     if (!chosen) return setPlantErr('Choose a plant or type a new name.');
-    const plan: CarePlan = { id: uid('plan'), plantId: chosen.plant.id, diagnosisId: id, guidanceId: guidance.id, source: guidance.source, markdown: guidance.markdown, tasks: [], createdAt: new Date().toISOString() };
+    const plan: CarePlan = { id: uid('plan'), plantId: chosen.plant.id, diagnosisId: id, guidanceId: guidance.id, source: guidance.source, markdown: shownMarkdown ?? guidance.markdown, tasks: [], createdAt: new Date().toISOString() };
     try {
       await update((old) => ({ ...old, plants: chosen.isNew ? [...old.plants, chosen.plant] : old.plants, diagnoses: old.diagnoses.map((item) => item.id === id ? { ...item, plantId: chosen.plant.id } : item), plans: [...old.plans, plan] }));
       setGuideOpen(false); router.push({ pathname: '/routine', params: { planId: plan.id, fresh: '1' } });
@@ -304,22 +309,22 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
     {diagnosis.photoUri
       ? <PersistedPhoto uri={showHeat && stored?.heatmap ? stored.heatmap : diagnosis.photoUri} height={190} cover />
       : <PopIn delay={120}><LeafArt size={140} icon={diagnosis.status === 'Healthy' ? 'leaf' : diagnosis.status === 'Unhealthy' ? 'bug-outline' : 'help-circle-outline'} colors={tone} /></PopIn>}
-    {stored?.heatmap && diagnosis.photoUri ? <Pressable accessibilityRole="switch" accessibilityState={{ checked: showHeat }} accessibilityLabel="Show where the AI looked" onPress={() => setShowHeat((on) => !on)} hitSlop={6} style={[s.heatBtn, showHeat && { backgroundColor: tone.main }]}>
-      <Icon name={showHeat ? 'eye' : 'eye-outline'} size={15} color={showHeat ? '#fff' : theme.text} /><Text style={[s.heatBtnText, showHeat && { color: '#fff' }]}>{showHeat ? 'Photo' : 'AI focus'}</Text>
+    {stored?.heatmap && diagnosis.photoUri ? <Pressable accessibilityRole="switch" accessibilityState={{ checked: showHeat }} accessibilityLabel={t('Show where the AI looked')} onPress={() => setShowHeat((on) => !on)} hitSlop={6} style={[s.heatBtn, showHeat && { backgroundColor: tone.main }]}>
+      <Icon name={showHeat ? 'eye' : 'eye-outline'} size={15} color={showHeat ? '#fff' : theme.text} /><Text style={[s.heatBtnText, showHeat && { color: '#fff' }]}>{t(showHeat ? 'Photo' : 'AI focus')}</Text>
     </Pressable> : null}
     <View style={s.heroPill}><Pill label={diagnosis.status} tone={statusTone(diagnosis.status)} icon={diagnosis.status === 'Healthy' ? 'checkmark-circle-outline' : diagnosis.status === 'Unhealthy' ? 'alert-circle-outline' : 'help-circle-outline'} /></View>
   </View>}>
     <View style={s.sheet}>
       <View style={s.titleRow}>
-        <Text style={[ui.serifTitle, { flex: 1 }]}>{displayCondition(diagnosis.condition)}</Text>
-        <Pressable accessibilityRole="button" onPress={openFix} hitSlop={8} style={s.fixBtn}><Icon name='create-outline' size={15} color={theme.muted} /><Text style={s.fixText}>{diagnosis.correction ? 'Change' : 'Not right?'}</Text></Pressable>
+        <Text style={[ui.serifTitle, { flex: 1 }]}>{t(displayCondition(diagnosis.condition))}</Text>
+        <Pressable accessibilityRole="button" onPress={openFix} hitSlop={8} style={s.fixBtn}><Icon name='create-outline' size={15} color={theme.muted} /><Text style={s.fixText}>{t(diagnosis.correction ? 'Change' : 'Not right?')}</Text></Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Delete diagnosis" onPress={() => setConfirmRemove(true)} hitSlop={8} style={s.fixBtn}><Icon name="trash-outline" size={15} color={theme.danger} /></Pressable>
       </View>
       <View style={{ height: 14 }} />
-      <View style={s.facts}>{facts.map((fact) => <View key={fact.label} style={s.fact}><View style={[s.factIcon, { backgroundColor: tone.soft }]}><Icon name={fact.icon} size={17} color={tone.main} /></View><Text style={[s.factValue, fact.label === 'Status' && { color: tone.main }]} numberOfLines={1}>{fact.value}</Text><Text style={s.factLabel} numberOfLines={2}>{fact.label}</Text></View>)}</View>
+      <View style={s.facts}>{facts.map((fact) => <View key={fact.label} style={s.fact}><View style={[s.factIcon, { backgroundColor: tone.soft }]}><Icon name={fact.icon} size={17} color={tone.main} /></View><Text style={[s.factValue, fact.label === 'Status' && { color: tone.main }]} numberOfLines={1}>{t(fact.value)}</Text><Text style={s.factLabel} numberOfLines={2}>{t(fact.label)}</Text></View>)}</View>
       {showHeat && stored?.heatmap ? <View style={s.heatNote}>
         <View style={s.heatScale}>{['#2b4bff', '#22c55e', '#facc15', '#ef4444'].map((c) => <View key={c} style={[s.heatSwatch, { backgroundColor: c }]} />)}</View>
-        <Text style={s.heatText}>Red areas are where the AI looked hardest to decide{diagnosis.correction ? ' on its own answer' : ''} (Grad-CAM).</Text>
+        <Text style={s.heatText}>{t(diagnosis.correction ? 'Red areas are where the AI looked hardest to decide on its own answer (Grad-CAM).' : 'Red areas are where the AI looked hardest to decide (Grad-CAM).')}</Text>
       </View> : null}
       {diagnosis.correction ? <View style={s.fixRow}><Pill label="Corrected by you" tone="neutral" icon="person-outline" /></View> : null}
     </View>
@@ -328,13 +333,13 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
       {mode && errors[mode] ? <><Banner tone="error" text={errors[mode] ?? ''} /><Button label="Try Again" icon="refresh" onPress={() => void choose(mode, true)} /></> : null}
       {mode && guidance && !pending[mode] && !errors[mode] ? <><View style={[s.guideHead, { backgroundColor: tone.soft }]}>
         <View style={[s.guideHeadIcon, { backgroundColor: tone.main }]}><Icon name={mode === 'advanced' ? 'sparkles' : 'flash'} size={18} color="#fff" /></View>
-        <View style={{ flex: 1 }}><Text style={s.guideHeadTitle}>{displayCondition(diagnosis.condition)} · {diagnosis.crop}</Text><Text style={s.guideHeadSub} numberOfLines={1}>{mode === 'advanced' ? 'AI care plan' : 'Treatment steps'}{guidance.source ? ` · ${guidance.source}` : ''}</Text></View>
-      </View><GuidanceMarkdown markdown={guidance.markdown} /><View style={{ height: 12 }} /><PlantPicker plants={data.plants} name={plantName} selectedId={plantSel} error={plantErr} onChange={pickPlant} /><Button label="Start Care Plan" icon="clipboard-outline" color={tone.main} onPress={() => void startPlan()} /></> : null}
+        <View style={{ flex: 1 }}><Text style={s.guideHeadTitle}>{t(displayCondition(diagnosis.condition))} · {t(diagnosis.crop)}</Text><Text style={s.guideHeadSub} numberOfLines={1}>{t(mode === 'advanced' ? 'AI care plan' : 'Treatment steps')}{guidance.source ? ` · ${t(guidance.source)}` : ''}</Text></View>
+      </View><GuidanceMarkdown markdown={shownMarkdown ?? guidance.markdown} /><View style={{ height: 12 }} /><PlantPicker plants={data.plants} name={plantName} selectedId={plantSel} error={plantErr} onChange={pickPlant} /><Button label="Start Care Plan" icon="clipboard-outline" color={tone.main} onPress={() => void startPlan()} /></> : null}
     </Sheet>
     <Sheet visible={fixing} onClose={() => setFixing(false)} title="What is it?">
-      <Text style={[ui.label, s.fixHeading]}>Plant</Text>
+      <Text style={[ui.label, s.fixHeading]}>{t('Plant')}</Text>
       <View style={ui.rowWrap}>{Object.keys(cropLabels).map((crop) => <Choice key={crop} label={crop} icon={cropIcon(crop)} active={fixCrop === crop} onPress={() => { setFixCrop(crop); setPick(null); }} />)}</View>
-      <Text style={[ui.label, s.fixHeading]}>Condition</Text>
+      <Text style={[ui.label, s.fixHeading]}>{t('Condition')}</Text>
       {/* Fixed height: as tall as the longest crop's list (measured off-screen), so the sheet does not jump when the crop changes. */}
       <View>
         <View style={[ui.rowWrap, { minHeight: condHeight }]}>{labelsFor(fixCrop || diagnosis.crop).map((option) => <Choice key={option.label} label={displayCondition(option.condition)} active={pick?.label === option.label} onPress={() => setPick(option)} />)}</View>
@@ -342,7 +347,7 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
           {Object.keys(cropLabels).map((crop) => <View key={crop} style={[ui.rowWrap, s.measureRow]} onLayout={(e) => { const h = Math.ceil(e.nativeEvent.layout.height); setCondHeight((old) => Math.max(old, h)); }}>{labelsFor(crop).map((option) => <Choice key={option.label} label={displayCondition(option.condition)} active={false} onPress={() => {}} />)}</View>)}
         </View>
       </View>
-      <View style={s.shareRow}><View style={{ flex: 1 }}><Text style={s.shareText}>Share photo to improve the model</Text><Pressable accessibilityRole="link" onPress={openTerms} hitSlop={6}><Text style={s.termsLink}>Terms</Text></Pressable></View><Switch value={shareOn} onValueChange={toggleShare} trackColor={{ true: theme.primary, false: theme.border }} thumbColor={theme.surface} /></View>
+      <View style={s.shareRow}><View style={{ flex: 1 }}><Text style={s.shareText}>{t('Share photo to improve the model')}</Text><Pressable accessibilityRole="link" onPress={openTerms} hitSlop={6}><Text style={s.termsLink}>{t('Terms')}</Text></Pressable></View><Switch value={shareOn} onValueChange={toggleShare} trackColor={{ true: theme.primary, false: theme.border }} thumbColor={theme.surface} /></View>
       {fixError ? <Banner tone="error" text={fixError} /> : null}
       <Button label="Save" icon="checkmark" disabled={!pick} onPress={() => void saveFix()} />
     </Sheet>
@@ -350,26 +355,26 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
       {plans.length ? plans.map((plan, i) => <Button key={plan.id} label={plans.length > 1 ? `Open plan ${i + 1}` : "Open plan"} icon="clipboard-outline" color={tone.main} onPress={() => router.push({ pathname: '/care-plan', params: { id: plan.id } })} />)
         : linked ? <Button label={linked.name} icon="leaf" outline onPress={() => router.push({ pathname: '/journal', params: { plantId: linked.id } })} /> : null}
     </> : diagnosis.status !== 'Healthy' ? <>
-      {diagnosis.status === 'Uncertain' ? <Card style={{ backgroundColor: tone.soft }}><Info>Confidence is below 60%, so you can still check care guidance or scan a clearer leaf photo.</Info></Card> : null}
-      <Text style={[ui.label, s.careLabel]}>Get care guidance</Text>
+      {diagnosis.status === 'Uncertain' ? <Card style={{ backgroundColor: tone.soft }}><Info>{t('Confidence is below 60%, so you can still check care guidance or scan a clearer leaf photo.')}</Info></Card> : null}
+      <Text style={[ui.label, s.careLabel]}>{t('Get care guidance')}</Text>
       <View style={s.optionRow}>{(['quick', 'advanced'] as const).map((option) => {
         const on = mode === option;
         const info = option === 'quick'
           ? { icon: 'flash' as IconName, title: 'Quick care', hint: 'Short, proven treatment steps for this disease.', tags: ['Fast', 'Key steps'] }
           : { icon: 'sparkles' as IconName, title: 'Advanced care', hint: 'A fuller plan written by AI for this leaf.', tags: ['AI', 'Detailed'] };
-        return <View key={option} style={{ flex: 1 }}><PressScale accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${info.title}. ${info.hint}`} scaleTo={0.97} onPress={() => void choose(option)} style={[s.option, on && { borderColor: tone.main, backgroundColor: tone.soft }]}>
+        return <View key={option} style={{ flex: 1 }}><PressScale accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${t(info.title)}. ${t(info.hint)}`} scaleTo={0.97} onPress={() => void choose(option)} style={[s.option, on && { borderColor: tone.main, backgroundColor: tone.soft }]}>
           <View style={s.optionTop}>
             <View style={[s.optionIcon, { backgroundColor: on ? tone.main : tone.soft }]}><Icon name={info.icon} size={22} color={on ? '#fff' : tone.main} /></View>
             <Icon name={on ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={on ? tone.main : theme.border} />
           </View>
-          <Text style={s.optionTitle}>{info.title}</Text>
-          <Text style={s.optionHint}>{info.hint}</Text>
-          <View style={s.tagRow}>{info.tags.map((tag) => <Text key={tag} style={[s.tag, { color: tone.main, borderColor: tone.main }]}>{tag}</Text>)}</View>
-          <View style={s.optionGo}><Text style={[s.optionGoText, { color: tone.main }]}>{on ? 'Open steps' : 'Get steps'}</Text><Icon name="arrow-forward" size={14} color={tone.main} /></View>
+          <Text style={s.optionTitle}>{t(info.title)}</Text>
+          <Text style={s.optionHint}>{t(info.hint)}</Text>
+          <View style={s.tagRow}>{info.tags.map((tag) => <Text key={tag} style={[s.tag, { color: tone.main, borderColor: tone.main }]}>{t(tag)}</Text>)}</View>
+          <View style={s.optionGo}><Text style={[s.optionGoText, { color: tone.main }]}>{t(on ? 'Open steps' : 'Get steps')}</Text><Icon name="arrow-forward" size={14} color={tone.main} /></View>
         </PressScale></View>;
       })}</View>
     </> : <>
-      <Card style={{ backgroundColor: tone.soft }}><Info>Looks healthy. Keep it up!</Info></Card>
+      <Card style={{ backgroundColor: tone.soft }}><Info>{t('Looks healthy. Keep it up!')}</Info></Card>
       {linked ? <Button label={linked.name} icon="leaf" color={tone.main} onPress={() => router.push({ pathname: '/journal', params: { plantId: linked.id } })} /> : <Button label="Save to plant" icon="leaf-outline" color={tone.main} onPress={() => { setPlantErr(''); setSaveOpen(true); }} />}
     </>}
     {viewOnly ? null : <Button label="Scan again" icon="scan-outline" onPress={() => router.replace('/scan')} outline />}
