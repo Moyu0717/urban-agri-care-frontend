@@ -60,11 +60,19 @@ def parse_response(data):
         return None
     best = results[0]
     score = float(best.get("score") or 0.0)
+    # Every name in the top answers, so the API can spot one of our own crops
+    # even when Pl@ntNet ranks it second or third.
+    candidates = " | ".join(
+        " ".join([(r.get("species") or {}).get("scientificNameWithoutAuthor") or ""]
+                 + [n for n in (r.get("species") or {}).get("commonNames") or [] if isinstance(n, str)])
+        for r in results[:3] if isinstance(r, dict)
+    )
     species = best.get("species") or {}
     scientific = (species.get("scientificNameWithoutAuthor") or "").strip()
     common_names = [n.strip() for n in species.get("commonNames") or [] if isinstance(n, str) and n.strip()]
     if score < MIN_SCORE or not (common_names or scientific):
-        return {"is_leaf": True, "common_name": "", "scientific_name": "", "confidence": "low", "score": score}
+        return {"is_leaf": True, "common_name": "", "scientific_name": "", "confidence": "low", "score": score,
+                "candidates": candidates}
     name = common_names[0] if common_names else scientific
     return {
         "is_leaf": True,
@@ -73,6 +81,7 @@ def parse_response(data):
         "family": ((species.get("family") or {}).get("scientificNameWithoutAuthor") or "").strip(),
         "confidence": _confidence(score),
         "score": round(score, 4),
+        "candidates": candidates,
     }
 
 

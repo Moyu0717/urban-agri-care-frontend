@@ -121,6 +121,12 @@ def test_one_of_our_crops_is_never_shown_as_another_plant(monkeypatch):
         assert "plant" not in r.json()
 
 
+def test_our_crop_as_a_runner_up_still_means_retake(monkeypatch):
+    r = _unsupported(monkeypatch, {"is_leaf": True, "common_name": "Black nightshade", "scientific_name": "Solanum nigrum",
+                                   "confidence": "medium", "candidates": "Solanum nigrum | Solanum lycopersicum Tomato"})
+    assert r.status_code == 422 and r.json()["detail"] == classifier.NOT_SURE_MESSAGE
+
+
 def test_without_plantnet_the_old_message_stays(monkeypatch):
     r = _unsupported(monkeypatch, None)
     assert r.status_code == 422 and r.json()["detail"] == classifier.UNSUPPORTED_LEAF_MESSAGE
@@ -138,6 +144,7 @@ def test_parse_plantnet_response():
     answer = plant_id.parse_response(data)
     assert answer["common_name"] == "Mango" and answer["confidence"] == "high"
     assert answer["family"] == "Anacardiaceae"
+    assert "Mangifera indica" in answer["candidates"]
     weak = plant_id.parse_response({"results": [{"score": 0.03, "species": {"scientificNameWithoutAuthor": "X y"}}]})
     assert weak["common_name"] == ""
     assert plant_id.parse_response({"results": []}) is None

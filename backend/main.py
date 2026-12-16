@@ -211,8 +211,10 @@ async def unsupported_leaf_response(image_bytes, fallback_message):
         return JSONResponse(status_code=422, content={"detail": fallback_message, "supported": False})
 
     name = plant["common_name"]
-    if SUPPORTED_CROP_WORDS.search(f"{name} {plant['scientific_name']}"):
-        # It is one of our own crops, just a photo the models could not read.
+    names = f"{name} {plant['scientific_name']} {plant.get('candidates', '')}"
+    if SUPPORTED_CROP_WORDS.search(names):
+        # One of our own crops is among Pl@ntNet's top answers: never call it
+        # "another plant", ask for a clearer photo instead.
         return JSONResponse(status_code=422, content={"detail": NOT_SURE_MESSAGE, "supported": False})
 
     scientific = f" ({plant['scientific_name']})" if plant["scientific_name"] else ""
