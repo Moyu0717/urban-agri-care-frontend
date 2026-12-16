@@ -12,6 +12,7 @@ import { choosePhoto } from '../services/storage/photos';
 import { useLocalStore } from '../services/storage/LocalStore';
 import type { Diagnosis } from '../types/models';
 import { useThemeVersion } from '../useThemeVersion';
+import { t } from '../i18n';
 
 /** Three steps to a photo the model can read, in the order you do them. */
 const tips: { icon: IconName; label: string; hint: string }[] = [
@@ -74,7 +75,7 @@ function LiveScan() {
     {!photo && !running ? <View style={s.tips}>{tips.map((tip, i) => <View key={tip.label} style={s.tip}>
       <View style={s.tipNum}><Text style={s.tipNumText}>{i + 1}</Text></View>
       <View style={s.tipIcon}><Icon name={tip.icon} size={22} /></View>
-      <View style={{ flex: 1 }}><Text style={s.tipText}>{tip.label}</Text><Text style={s.tipHint}>{tip.hint}</Text></View>
+      <View style={{ flex: 1 }}><Text style={s.tipText}>{t(tip.label)}</Text><Text style={s.tipHint}>{t(tip.hint)}</Text></View>
     </View>)}</View> : null}
     {running ? <Button label="Cancel" icon="close" onPress={cancel} outline /> : <View style={{ gap: 10 }}>
       {photo && error ? <Button label="Retry" icon="refresh" onPress={() => void analyse(photo)} /> : null}
@@ -86,21 +87,21 @@ function LiveScan() {
 
 /** A leaf outside the 26 supported classes: its name only, with no diagnosis, care, saving or journal. */
 function OtherPlantCard({ plant }: { plant: OtherPlant }) {
-  const sure = plant.confidence === 'high' ? 'Likely match' : plant.confidence === 'medium' ? 'Possible match' : 'Best guess';
+  const sure = t(plant.confidence === 'high' ? 'Likely match' : plant.confidence === 'medium' ? 'Possible match' : 'Best guess');
   const percent = (score?: number) => (score === undefined ? '' : ` · ${Math.round(score * 100)}%`);
   return <Card style={s.other}>
     <View style={s.otherHead}>
       <View style={s.tipIcon}><Icon name="leaf-outline" size={22} /></View>
-      <Text style={s.otherKicker}>This leaf looks like</Text>
+      <Text style={s.otherKicker}>{t('This leaf looks like')}</Text>
     </View>
     <Text style={s.otherName} accessibilityRole="header">{plant.commonName}</Text>
     {plant.scientificName ? <Text style={s.otherSci}>{plant.scientificName}{plant.family ? ` · ${plant.family}` : ''}</Text> : null}
     <View style={{ flexDirection: 'row', marginTop: 10 }}><Pill label={`${sure}${percent(plant.score)}`} tone={plant.confidence === 'high' ? 'green' : 'warn'} icon="search-outline" /></View>
     {plant.confidence !== 'high' && plant.alternatives.length ? <View style={s.otherAlts}>
-      <Text style={s.otherKicker}>It could also be</Text>
+      <Text style={s.otherKicker}>{t('It could also be')}</Text>
       {plant.alternatives.map((alt) => <Text key={alt.commonName} style={s.otherAlt}>{alt.commonName}{alt.scientificName && alt.scientificName !== alt.commonName ? <Text style={s.otherSciInline}> ({alt.scientificName})</Text> : null}{percent(alt.score)}</Text>)}
     </View> : null}
-    <Text style={s.otherNote}>We can only name this plant. Disease checks, care tips and saving are for chilli, pepper, potato, rice and tomato leaves.</Text>
+    <Text style={s.otherNote}>{t('We can only name this plant. Disease checks, care tips and saving are for chilli, pepper, potato, rice and tomato leaves.')}</Text>
   </Card>;
 }
 

@@ -261,6 +261,13 @@ class AIRequest(BaseModel):
     # Optional, from /diagnose's severity estimate; older app builds leave them out.
     severity: Optional[Literal["mild", "moderate", "severe"]] = None
     affected_percent: Optional[float] = None
+    # "ms": answer in Bahasa Melayu (the app's language setting). Default English.
+    language: Optional[Literal["en", "ms"]] = None
+
+
+LANGUAGE_RULES = {
+    "ms": " Write the whole answer in Bahasa Melayu (Malaysian Malay), using common Malaysian farming words.",
+}
 
 
 def severity_sentence(request):
@@ -277,7 +284,7 @@ async def get_advanced_ai_treatment(request: AIRequest):
         response = client.chat.completions.create(
             model="openai/gpt-oss-20b",
             messages=[
-                {"role": "system", "content": "You are an expert botanist and agricultural advisor. Provide highly detailed, structured recovery plans for plant diseases. Use short paragraphs and concise bullet points optimized for readability on a mobile phone screen. Do not use wide data tables."},
+                {"role": "system", "content": "You are an expert botanist and agricultural advisor. Provide highly detailed, structured recovery plans for plant diseases. Use short paragraphs and concise bullet points optimized for readability on a mobile phone screen. Do not use wide data tables." + LANGUAGE_RULES.get(request.language or "en", "")},
                 {"role": "user", "content": f"An urban farmer uploaded a plant diagnosed with {request.disease_name}.{severity_sentence(request)} Provide a 3-step advanced organic treatment."}
             ],
             temperature=0.7,

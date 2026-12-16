@@ -256,3 +256,20 @@ def test_ask_ai_prompt_mentions_severity(monkeypatch):
     assert client.post("/ask-ai", json={"disease_name": "Tomato Early blight"}).status_code == 200
     assert "infection looks" not in seen["prompt"]
     assert client.post("/ask-ai", json={"disease_name": "x", "severity": "extreme"}).status_code == 422
+
+
+def test_ask_ai_can_answer_in_malay(monkeypatch):
+    seen = {}
+
+    class Fake:
+        def create(self, **kw):
+            seen["system"] = kw["messages"][0]["content"]
+            msg = type("M", (), {"content": "pelan"})
+            return type("R", (), {"choices": [type("C", (), {"message": msg})]})
+
+    monkeypatch.setattr(main.client.chat, "completions", Fake())
+    assert client.post("/ask-ai", json={"disease_name": "Tomato Early blight", "language": "ms"}).status_code == 200
+    assert "Bahasa Melayu" in seen["system"]
+    assert client.post("/ask-ai", json={"disease_name": "Tomato Early blight"}).status_code == 200
+    assert "Bahasa Melayu" not in seen["system"]
+    assert client.post("/ask-ai", json={"disease_name": "x", "language": "fr"}).status_code == 422

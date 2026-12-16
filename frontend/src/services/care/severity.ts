@@ -1,4 +1,5 @@
 import type { Severity, SeverityLevel } from '../../types/models';
+import { lang, t } from '../../i18n';
 
 /**
  * Severity from the backend: the share of the leaf that looks diseased (colour analysis of the photo),
@@ -41,12 +42,14 @@ export const inspectEveryDays: Record<SeverityLevel, number> = { mild: 3, modera
 /** The care plan with a severity section on top. Unchanged when there is no severity. */
 export function withSeverity(markdown: string, severity?: Severity): string {
   if (!severity) return markdown;
-  const steps = severitySteps[severity.level].map((step) => `- ${step}`).join('\n');
-  const heading = `## ${severityLabel[severity.level]} infection (about ${Math.round(severity.affectedPercent)}% of the leaf)`;
+  const steps = severitySteps[severity.level].map((step) => `- ${t(step)}`).join('\n');
+  // "Severe infection" in English, "Jangkitan teruk" in Bahasa Melayu.
+  const level = lang === 'ms' ? t(severity.level) : severityLabel[severity.level];
+  const heading = `## ${t('{level} infection (about {pct}% of the leaf)', { level, pct: Math.round(severity.affectedPercent) })}`;
   return `${heading}\n${steps}\n\n${markdown}`;
 }
 
 /** The tasks with the severity steps first, so the schedule keeps them. */
 export function tasksWithSeverity(tasks: string[], severity?: Severity): string[] {
-  return severity ? [...severitySteps[severity.level], ...tasks] : tasks;
+  return severity ? [...severitySteps[severity.level].map((step) => t(step)), ...tasks] : tasks;
 }

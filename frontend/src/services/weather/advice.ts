@@ -1,4 +1,5 @@
 import type { ScheduleSlot } from '../../types/models';
+import { t } from '../../i18n';
 
 /** One day of the Open-Meteo forecast. */
 export type WeatherDay = { date: string; rainMm: number; rainChance: number; humidity: number; tempMax: number; code: number };
@@ -21,14 +22,14 @@ export const skipForRain = (slot: Pick<ScheduleSlot, 'kind' | 'date'>, forecast:
 
 /** Plain advice for one day, for the Home card. */
 export function adviceFor(day: WeatherDay, plantNames: string[]): { icon: 'rainy' | 'water' | 'sunny' | 'cloudy'; text: string; warn: boolean } {
-  const who = plantNames.length === 0 ? 'your plants' : plantNames.length === 1 ? plantNames[0] : `${plantNames.slice(0, -1).join(', ')} and ${plantNames[plantNames.length - 1]}`;
+  const who = plantNames.length === 0 ? t('your plants') : plantNames.length === 1 ? plantNames[0] : t('{a} and {b}', { a: plantNames.slice(0, -1).join(', '), b: plantNames[plantNames.length - 1] });
   const rain = rainyDay(day);
   const fungus = fungusRisk(day);
-  if (rain && fungus) return { icon: 'rainy', warn: true, text: `About ${Math.round(day.rainMm)} mm of rain: skip watering today. Humid too (${Math.round(day.humidity)}%), so fungus can spread: check ${who} for new spots.` };
-  if (rain) return { icon: 'rainy', warn: false, text: `About ${Math.round(day.rainMm)} mm of rain expected: skip watering today.` };
-  if (fungus) return { icon: 'water', warn: true, text: `Humid day (${Math.round(day.humidity)}%): high fungus risk. Check ${who} for new spots and keep the leaves dry.` };
-  if (day.tempMax >= 33) return { icon: 'sunny', warn: false, text: `Hot day (${Math.round(day.tempMax)}°C): water early in the morning at the base.` };
-  return { icon: day.rainChance >= 50 ? 'cloudy' : 'sunny', warn: false, text: 'Normal day: follow your care steps as planned.' };
+  if (rain && fungus) return { icon: 'rainy', warn: true, text: t('About {mm} mm of rain: skip watering today. Humid too ({h}%), so fungus can spread: check {who} for new spots.', { mm: Math.round(day.rainMm), h: Math.round(day.humidity), who }) };
+  if (rain) return { icon: 'rainy', warn: false, text: t('About {mm} mm of rain expected: skip watering today.', { mm: Math.round(day.rainMm) }) };
+  if (fungus) return { icon: 'water', warn: true, text: t('Humid day ({h}%): high fungus risk. Check {who} for new spots and keep the leaves dry.', { h: Math.round(day.humidity), who }) };
+  if (day.tempMax >= 33) return { icon: 'sunny', warn: false, text: t('Hot day ({t}°C): water early in the morning at the base.', { t: Math.round(day.tempMax) }) };
+  return { icon: day.rainChance >= 50 ? 'cloudy' : 'sunny', warn: false, text: t('Normal day: follow your care steps as planned.') };
 }
 
 /** Open-Meteo daily answer -> days. Throws on a shape it does not know. */
@@ -58,7 +59,7 @@ export function reminderPlan(slots: ScheduleSlot[], forecast: Forecast | null | 
   const days = [...new Set(slots.map((slot) => slot.date))];
   const warnings = days.filter((date) => fungusRisk(dayOf(forecast, date))).map((date) => {
     const first = Math.min(...slots.filter((slot) => slot.date === date).map((slot) => slot.time));
-    return { date: at(date, Number.isFinite(first) ? Math.max(0, first - 5) : 8 * 60), body: `Humid day: high fungus risk. Check ${plantName}'s leaves for new spots.` };
+    return { date: at(date, Number.isFinite(first) ? Math.max(0, first - 5) : 8 * 60), body: t("Humid day: high fungus risk. Check {plant}'s leaves for new spots.", { plant: plantName }) };
   });
   return [...steps, ...warnings].filter((item) => item.date.getTime() > now).sort((a, b) => a.date.getTime() - b.date.getTime()).slice(0, 40);
 }

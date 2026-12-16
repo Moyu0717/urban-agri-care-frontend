@@ -339,3 +339,30 @@ test('weather: rain skips watering, humid days warn about fungus', async () => {
   assert.throws(() => adaptForecast({}, '', true));
   assert.ok(forecastUrl(3.13912345, 101.68712).includes('latitude=3.14&longitude=101.69'));
 });
+test('Bahasa Melayu: every care record is translated step for step, and screens switch language', async () => {
+  const { treatmentsMs } = await import('../src/data/treatmentsMs');
+  const { backendLabels } = await import('../src/data/labels');
+  for (const label of backendLabels) {
+    const record = treatmentsMs[label];
+    assert.ok(record && record.description && record.quick_fixes.length && record.prevention.length, label);
+  }
+  const i18n = await import('../src/i18n');
+  const { localQuick } = await import('../src/services/api/guidance');
+  const { classifyTask } = await import('../src/services/routine/schedule');
+  const { adviceFor } = await import('../src/services/weather/advice');
+  try {
+    i18n.setLangForTest('ms');
+    assert.equal(i18n.t('Take Photo'), 'Ambil Gambar');
+    assert.equal(i18n.t('{n}-day streak', { n: 3 }), '3 hari berturut');
+    assert.equal(i18n.t('Not in the dictionary'), 'Not in the dictionary');
+    const quick = localQuick({ label: 'Tomato___Early_blight', severity: { level: 'severe', affectedPercent: 31 } });
+    assert.ok(quick?.markdown.startsWith('## Jangkitan teruk (kira-kira 31% daripada daun)'));
+    assert.ok(quick?.markdown.includes('## Rawatan pantas'));
+    assert.equal(classifyTask('Sembur fungisid berlabel jika bintik terus merebak.'), 'treat');
+    assert.equal(classifyTask('Periksa pokok setiap hari.'), 'inspect');
+    assert.match(adviceFor({ date: '2026-12-17', rainMm: 12, rainChance: 90, humidity: 70, tempMax: 30, code: 61 }, []).text, /tak perlu siram/);
+    i18n.setLangForTest('en');
+    assert.equal(i18n.t('Take Photo'), 'Take Photo');
+    assert.equal(localQuick({ label: 'Tomato___Early_blight' }), undefined);
+  } finally { i18n.setLangForTest('en'); }
+});

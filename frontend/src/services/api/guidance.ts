@@ -3,6 +3,8 @@ import { parseLabel } from '../../data/labels';
 import type { Diagnosis, Guidance, GuidanceMode } from '../../types/models';
 import { ApiError, guidanceMode, requestJson } from './client';
 import { tasksWithSeverity, withSeverity } from '../care/severity';
+import { lang, t } from '../../i18n';
+import { treatmentsMs } from '../../data/treatmentsMs';
 
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const strings = (field: unknown, name: string): string[] => {
@@ -24,7 +26,7 @@ export function treatmentMarkdown(value: unknown): { markdown: string; tasks: st
   const prevention = strings(value.prevention, 'prevention');
   if (!fixes.length && !prevention.length) throw new ApiError('format', 'Treatment record has no quick fixes or prevention steps.');
   const list = (items: string[]) => items.map((item) => `- ${item}`).join('\n');
-  const markdown = [description, fixes.length ? `## Quick fixes\n${list(fixes)}` : '', prevention.length ? `## Prevention\n${list(prevention)}` : ''].filter(Boolean).join('\n\n');
+  const markdown = [description, fixes.length ? `## ${t('Quick fixes')}\n${list(fixes)}` : '', prevention.length ? `## ${t('Prevention')}\n${list(prevention)}` : ''].filter(Boolean).join('\n\n');
   return { markdown, tasks: fixes };
 }
 
@@ -59,7 +61,8 @@ export async function getAdvancedTreatment(input: { label: string; severity?: Di
   const field = process.env.EXPO_PUBLIC_ASK_AI_REQUEST_FIELD || 'disease_name';
   // Older backends ignore the extra fields.
   const severity = input.severity ? { severity: input.severity.level, affected_percent: input.severity.affectedPercent } : {};
-  return adaptAdvanced(await requestJson('/ask-ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [field]: diseaseName(input.label), ...severity }) }, signal, advancedTimeoutMs));
+  const language = lang === 'ms' ? { language: 'ms' } : {};
+  return adaptAdvanced(await requestJson('/ask-ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [field]: diseaseName(input.label), ...severity, ...language }) }, signal, advancedTimeoutMs));
 }
 
 /** Severity (when the scan has one) adds its first steps on top. */
@@ -79,4 +82,15 @@ export async function loadGuidance(diagnosis: Diagnosis, mode: GuidanceMode, sig
   if (mode === 'quick') return quickGuidance(diagnosis, await getQuickTreatment(diagnosis.label, signal));
   const markdown = withSeverity(await getAdvancedTreatment({ label: diagnosis.label, severity: diagnosis.severity }, signal), diagnosis.severity);
   return { id: `${diagnosis.id}-advanced`, diagnosisId: diagnosis.id, label: diagnosis.label, mode, markdown, source: 'AI-generated', retrievedAt: new Date().toISOString(), isMock: false };
+}
+
+/**
+ * Quick care in Bahasa Melayu: the same treatments.json record, from the app's own translation, with the
+ * severity steps on top. Undefined in English or for a label without a translation (the stored text is shown).
+ */
+export function localQuick(diagnosis: Pick<Diagnosis, 'label' | 'severity'>): { markdown: string; tasks: string[] } | undefined {
+  const record = lang === 'ms' ? treatmentsMs[diagnosis.label] : undefined;
+  if (!record) return undefined;
+  const value = treatmentMarkdown(record);
+  return { markdown: withSeverity(value.markdown, diagnosis.severity), tasks: tasksWithSeverity(value.tasks, diagnosis.severity) };
 }

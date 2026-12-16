@@ -42,10 +42,11 @@ export function pickTasks(tasks: string[]): string[] {
 
 export function classifyTask(task: string): ScheduleSlot['kind'] {
   const t = task.toLowerCase();
-  if (/water|irrigat|moist/.test(t)) return 'water';
-  if (/spray|fungicide|pesticide|apply|copper|neem|treat/.test(t)) return 'treat';
-  if (/remove|prune|cut|destroy|trim|clear/.test(t)) return 'prune';
-  if (/inspect|check|monitor|observe|photo|record|look/.test(t)) return 'inspect';
+  // English and Bahasa Melayu wording.
+  if (/water|irrigat|moist|siram|pengairan|lembap/.test(t)) return 'water';
+  if (/spray|fungicide|pesticide|apply|copper|neem|treat|sembur|fungisid|racun|kuprum|bakterisid|rawat/.test(t)) return 'treat';
+  if (/remove|prune|cut|destroy|trim|clear|buang|cantas|potong|musnah/.test(t)) return 'prune';
+  if (/inspect|check|monitor|observe|photo|record|look|periksa|pantau|gambar|lihat/.test(t)) return 'inspect';
   return 'general';
 }
 
