@@ -145,6 +145,12 @@ def test_parse_plantnet_response():
     assert answer["common_name"] == "Mango" and answer["confidence"] == "high"
     assert answer["family"] == "Anacardiaceae"
     assert "Mangifera indica" in answer["candidates"]
+    unsure = plant_id.parse_response({"results": [
+        {"score": 0.34, "species": {"scientificNameWithoutAuthor": "Ficus maxima", "commonNames": ["Hicatee fig"]}},
+        {"score": 0.21, "species": {"scientificNameWithoutAuthor": "Mangifera indica", "commonNames": ["Mango"]}},
+        {"score": 0.01, "species": {"scientificNameWithoutAuthor": "X y"}}]})
+    assert unsure["confidence"] == "medium"
+    assert [a["common_name"] for a in unsure["alternatives"]] == ["Mango"]
     weak = plant_id.parse_response({"results": [{"score": 0.03, "species": {"scientificNameWithoutAuthor": "X y"}}]})
     assert weak["common_name"] == ""
     assert plant_id.parse_response({"results": []}) is None

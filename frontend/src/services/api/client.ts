@@ -1,6 +1,12 @@
 export type ApiErrorCode = 'configuration' | 'timeout' | 'network' | 'missing' | 'image' | 'unavailable' | 'server' | 'http' | 'non-json' | 'format' | 'cancelled';
 /** A leaf outside the supported crops, named by the backend (Pl@ntNet). Name only: no diagnosis, care or saving. */
-export type OtherPlant = { commonName: string; scientificName: string; family: string; confidence: 'high' | 'medium' | 'low' };
+export type OtherPlant = {
+  commonName: string; scientificName: string; family: string; confidence: 'high' | 'medium' | 'low';
+  /** 0..1 from Pl@ntNet, when given. */
+  score?: number;
+  /** Pl@ntNet's next guesses. */
+  alternatives: { commonName: string; scientificName: string; score?: number }[];
+};
 
 export class ApiError extends Error {
   constructor(public code: ApiErrorCode, message: string, public status?: number, public plant?: OtherPlant) { super(message); }
@@ -12,8 +18,13 @@ export function errorPlant(raw: string): OtherPlant | undefined {
     const plant = (JSON.parse(raw) as { plant?: Record<string, unknown> }).plant;
     if (!plant || typeof plant.common_name !== 'string' || !plant.common_name.trim()) return undefined;
     const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+    const score = (value: unknown) => (typeof value === 'number' && value >= 0 && value <= 1 ? value : undefined);
     const confidence = plant.confidence === 'high' || plant.confidence === 'medium' ? plant.confidence : 'low';
-    return { commonName: plant.common_name.trim(), scientificName: text(plant.scientific_name), family: text(plant.family), confidence };
+    const alternatives = (Array.isArray(plant.alternatives) ? plant.alternatives : [])
+      .filter((a): a is Record<string, unknown> => !!a && typeof a === 'object' && !!text((a as Record<string, unknown>).common_name))
+      .slice(0, 2)
+      .map((a) => ({ commonName: text(a.common_name), scientificName: text(a.scientific_name), score: score(a.score) }));
+    return { commonName: plant.common_name.trim(), scientificName: text(plant.scientific_name), family: text(plant.family), confidence, score: score(plant.score), alternatives };
   } catch { return undefined; }
 }
 
@@ -75,7 +86,8 @@ export async function requestJson(path: string, init: RequestInit = {}, signal?:
     if (!response.ok) throw errorForStatus(response.status, errorDetail(raw), errorPlant(raw));
     try { return JSON.parse(raw); } catch { throw new ApiError('non-json', 'Backend returned a non-JSON response.'); }
   } catch (error) {
-    console.error('[api] fetch failed:', `${apiBaseUrl}${path}`, error);
+    // A photo the backend turned away (not a leaf, another plant…) is an answer, not a failure: don't log it as an error.
+    if (!(error instanceof ApiError && error.code === 'image')) console.error('[api] fetch failed:', `${apiBaseUrl}${path}`, error);
     if (error instanceof ApiError) throw error;
     if (timedOut) throw new ApiError('timeout', 'The request timed out.');
     if (signal?.aborted) throw new ApiError('cancelled', 'Request cancelled.');

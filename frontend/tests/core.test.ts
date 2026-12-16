@@ -273,7 +273,10 @@ test('a 422 for another plant carries its name only', async () => {
   const { errorForStatus, errorPlant } = await import('../src/services/api/client');
   const raw = '{"detail":"This looks like a Mango leaf.","supported":false,"plant":{"common_name":"Mango","scientific_name":"Mangifera indica","family":"Anacardiaceae","confidence":"high"}}';
   const plant = errorPlant(raw);
-  assert.deepEqual(plant, { commonName: 'Mango', scientificName: 'Mangifera indica', family: 'Anacardiaceae', confidence: 'high' });
+  assert.deepEqual(plant, { commonName: 'Mango', scientificName: 'Mangifera indica', family: 'Anacardiaceae', confidence: 'high', score: undefined, alternatives: [] });
+  const unsure = errorPlant('{"plant":{"common_name":"Hicatee fig","confidence":"medium","score":0.34,"alternatives":[{"common_name":"Mango","scientific_name":"Mangifera indica","score":0.21},{"bad":1}]}}');
+  assert.equal(unsure?.score, 0.34);
+  assert.deepEqual(unsure?.alternatives, [{ commonName: 'Mango', scientificName: 'Mangifera indica', score: 0.21 }]);
   const error = errorForStatus(422, 'This looks like a Mango leaf.', plant);
   assert.equal(error.code, 'image');
   assert.equal(error.plant?.commonName, 'Mango');

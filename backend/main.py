@@ -233,6 +233,7 @@ async def unsupported_leaf_response(image_bytes, fallback_message):
                 "confidence": plant["confidence"],
                 "score": plant.get("score"),
                 "source": plant.get("source"),
+                "alternatives": plant.get("alternatives", []),
             },
         },
     )
