@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon, type IconName } from './Ui';
 import { font, shadow, theme, type, themed, lineHeight } from '../theme';
-import { adviceFor, dayOf, type Forecast } from '../services/weather/advice';
+import { adviceFor, dayOf, describeCode, type Forecast } from '../services/weather/advice';
 import { getForecast } from '../services/weather/forecast';
 import { syncSlotReminders } from '../services/reminders/local';
 import { livePlans } from '../services/storage/planUpdates';
 import { useLocalStore } from '../services/storage/LocalStore';
 import { dateLocale, t } from '../i18n';
 
+const skyIcons: Record<ReturnType<typeof describeCode>['icon'], IconName> = { rainy: 'rainy-outline', sunny: 'sunny-outline', cloudy: 'cloudy-outline', thunder: 'thunderstorm-outline' };
 const icons: Record<ReturnType<typeof adviceFor>['icon'], IconName> = { rainy: 'rainy-outline', water: 'water-outline', sunny: 'sunny-outline', cloudy: 'cloudy-outline' };
 
 /** Hook: today's forecast (Open-Meteo). A freshly downloaded forecast also re-sets the plans' reminders. */
@@ -41,12 +42,19 @@ export default function WeatherCard({ forecast, today, plantNames }: { forecast:
   const day = dayOf(forecast, today);
   if (!forecast || !day) return null;
   const advice = adviceFor(day, plantNames);
+  // The icon and the first line are the weather right now; the advice below is today's forecast.
+  const now = forecast.now;
+  const sky = now ? describeCode(now.code, now.rainingMm) : null;
+  const icon: IconName = sky ? skyIcons[sky.icon] : icons[advice.icon];
   const next = forecast.days.filter((item) => item.date > today).slice(0, 3);
   return <Pressable accessibilityRole="button" accessibilityLabel={`Weather. ${advice.text}`} onPress={() => setOpen((on) => !on)} style={[s.card, advice.warn && s.warn]}>
     <View style={s.row}>
-      <View style={[s.icon, advice.warn && { backgroundColor: theme.surface }]}><Icon name={icons[advice.icon]} size={22} color={advice.warn ? theme.danger : theme.primary} /></View>
+      <View style={[s.icon, advice.warn && { backgroundColor: theme.surface }]}><Icon name={icon} size={22} color={advice.warn ? theme.danger : theme.primary} /></View>
       <View style={{ flex: 1 }}>
-        <Text style={s.title}>{t('{temp}°C · {rain} mm rain · {humidity}% humid', { temp: Math.round(day.tempMax), rain: Math.round(day.rainMm), humidity: Math.round(day.humidity) })}</Text>
+        {now && sky ? <>
+          <Text style={s.title}>{t('Now: {temp}°C · {humidity}% humid · {sky}', { temp: Math.round(now.temp), humidity: Math.round(now.humidity), sky: t(sky.label) })}</Text>
+          {now.rainingMm <= 0 && now.rainChanceSoon >= 30 ? <Text style={s.soon}>{t('Chance of rain in the next 3 hours: {pct}%', { pct: Math.round(now.rainChanceSoon) })}</Text> : null}
+        </> : <Text style={s.title}>{t('Today: up to {temp}°C · {rain} mm rain · {humidity}% humid', { temp: Math.round(day.tempMax), rain: Math.round(day.rainMm), humidity: Math.round(day.humidity) })}</Text>}
         <Text style={s.text}>{advice.text}</Text>
       </View>
     </View>
@@ -65,6 +73,7 @@ const s = themed(() => StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   icon: { width: 40, height: 40, borderRadius: 12, backgroundColor: theme.primarySoft, alignItems: 'center', justifyContent: 'center' },
   title: { fontFamily: font.semibold, fontSize: type.small, color: theme.text },
+  soon: { fontFamily: font.medium, fontSize: type.small, color: theme.primary, marginTop: 2 },
   text: { fontFamily: font.regular, fontSize: type.small, color: theme.text, marginTop: 2, lineHeight: lineHeight(type.small) },
   days: { flexDirection: 'row', justifyContent: 'space-around', marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: theme.border },
   day: { alignItems: 'center', gap: 2 },

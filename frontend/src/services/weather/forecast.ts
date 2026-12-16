@@ -1,13 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
-import { adaptForecast, forecastUrl, type Forecast } from './advice';
+import { adaptForecast, forecastUrl, weatherSignature, type Forecast } from './advice';
 
 /**
  * Weather from Open-Meteo (free, no key or sign-up). The phone's location is asked once; without it the
  * forecast is for Kuala Lumpur. The forecast is kept for a few hours so reminders can use it offline.
  */
 const KEY = 'urban-agri-care:weather:v1';
-const FRESH_MS = 3 * 60 * 60 * 1000;
+// The card shows the weather right now, so it is refreshed every half hour (Open-Meteo updates every 15 minutes).
+const FRESH_MS = 30 * 60 * 1000;
 const DEFAULT = { latitude: 3.139, longitude: 101.687, place: 'Kuala Lumpur' };
 
 export async function cachedForecast(): Promise<Forecast | null> {
@@ -29,7 +30,7 @@ async function position(): Promise<{ latitude: number; longitude: number; place:
   }
 }
 
-/** The forecast, from the cache when it is fresh. `fresh` tells whether it was just downloaded. */
+/** The forecast, from the cache when it is fresh. `fresh`: just downloaded and its rainy or humid days differ from before. */
 export async function getForecast(force = false, timeoutMs = 10000): Promise<{ forecast: Forecast | null; fresh: boolean }> {
   const cached = await cachedForecast();
   if (!force && cached && Date.now() - new Date(cached.fetchedAt).getTime() < FRESH_MS) return { forecast: cached, fresh: false };
@@ -41,7 +42,7 @@ export async function getForecast(force = false, timeoutMs = 10000): Promise<{ f
     if (!response.ok) throw new Error(`Weather service answered ${response.status}`);
     const forecast = adaptForecast(await response.json(), where.place, where.approximate);
     await AsyncStorage.setItem(KEY, JSON.stringify(forecast)).catch(() => undefined);
-    return { forecast, fresh: true };
+    return { forecast, fresh: weatherSignature(forecast) !== weatherSignature(cached) };
   } catch {
     return { forecast: cached, fresh: false }; // offline: keep the last forecast, or none
   } finally { clearTimeout(timer); }
