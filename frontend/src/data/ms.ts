@@ -13,6 +13,17 @@ export const ms: Record<string, string> = {
   'Share Progress': 'Kongsi Kemajuan', 'Compare Progress': 'Banding Kemajuan', 'Scan a Leaf to Start': 'Imbas Daun untuk Mula',
 
   'No saved plants yet.': 'Belum ada pokok disimpan.', 'Plant Gallery': 'Galeri Pokok',
+  // Progress report (PDF)
+  'PDF report': 'Laporan PDF', 'Making PDF…': 'Menyediakan PDF…', 'The PDF report could not be made. Try again.': 'Laporan PDF tidak dapat disediakan. Cuba lagi.',
+  'Plant progress report': 'Laporan kemajuan pokok', 'Made on {date}': 'Disediakan pada {date}', 'No scans yet': 'Belum ada imbasan',
+  'Scans': 'Imbasan', 'Latest result': 'Keputusan terkini', 'Care steps done': 'Langkah rawatan siap', 'Journal entries': 'Catatan jurnal',
+  'Before and after': 'Sebelum dan selepas', 'Before': 'Sebelum', 'After': 'Selepas', 'First scan': 'Imbasan pertama', 'Journal photo': 'Foto jurnal',
+  'Where the AI looked': 'Tempat AI melihat', 'Scan history': 'Sejarah imbasan', 'Date': 'Tarikh', 'Result': 'Keputusan', 'Status': 'Status',
+  'Care history': 'Sejarah rawatan', 'Care plan {n}': 'Pelan rawatan {n}', '{done} of {total} schedule steps done ({pct})': '{done} daripada {total} langkah jadual siap ({pct})',
+  'No schedule yet': 'Belum ada jadual', 'No care plan yet': 'Belum ada pelan rawatan', 'Journal notes': 'Nota jurnal', 'Journal photos': 'Foto jurnal',
+  'Routine planner (demo, on-device; no AI service called)': 'Perancang rutin (dalam telefon)', 'Demo data': 'Data demo',
+  'AI results are guidance for home growers, not a laboratory diagnosis. Follow product labels and local agriculture advice.': 'Keputusan AI ialah panduan untuk penanam di rumah, bukan diagnosis makmal. Ikut label produk dan nasihat pertanian tempatan.',
+  'Add photo': 'Tambah foto', 'Camera': 'Kamera', 'Write a note': 'Tulis nota',
   // Home
   'Good morning': 'Selamat pagi', 'Good afternoon': 'Selamat petang', 'Good evening': 'Selamat malam', 'Still up?': 'Masih berjaga?',
   'Check Plant Health': 'Periksa Kesihatan Pokok', 'Start here: tap to scan a leaf': 'Mula di sini: tekan untuk imbas daun',

@@ -366,3 +366,25 @@ test('Bahasa Melayu: every care record is translated step for step, and screens 
     assert.equal(localQuick({ label: 'Tomato___Early_blight' }), undefined);
   } finally { i18n.setLangForTest('en'); }
 });
+test('progress report: one self-contained page with scans, before/after, care and journal', async () => {
+  const { buildReportHtml, reportPhotoUris } = await import('../src/services/report/html');
+  const data = emptyData();
+  data.plants.push({ id: 'p1', name: 'Tomato <1>', crop: 'Tomato', createdAt: '2026-12-01T00:00:00Z' });
+  data.diagnoses.push(
+    { id: 'd1', plantId: 'p1', label: 'Tomato___Early_blight', crop: 'Tomato', condition: 'Early blight', status: 'Unhealthy', confidence: 0.91, createdAt: '2026-12-01T08:00:00Z', isMock: false, photoUri: 'file:///a.jpg', severity: { level: 'severe', affectedPercent: 31 } },
+    { id: 'd2', plantId: 'p1', label: 'Tomato___healthy', crop: 'Tomato', condition: 'healthy', status: 'Healthy', confidence: 0.88, createdAt: '2026-12-14T08:00:00Z', isMock: false, photoUri: 'file:///b.jpg', heatmap: 'data:image/jpeg;base64,AAAA' },
+  );
+  data.plans.push({ id: 'pl', plantId: 'p1', diagnosisId: 'd1', guidanceId: 'g', source: 'Knowledge base', markdown: '', tasks: [{ id: 't', text: 'Remove spotted leaves', done: true }], createdAt: '2026-12-01T09:00:00Z', schedule: { createdAt: '', source: '', slots: [{ id: 's1', date: '2026-12-02', time: 420, task: 'x', reason: '', kind: 'water', done: true }, { id: 's2', date: '2026-12-03', time: 420, task: 'y', reason: '', kind: 'water' }] } });
+  data.journal.push({ id: 'j', plantId: 'p1', kind: 'note', text: 'New leaves look clean & green', createdAt: '2026-12-10T00:00:00Z' });
+  assert.deepEqual(reportPhotoUris(data, 'p1'), ['file:///a.jpg', 'file:///b.jpg']);
+  const html = buildReportHtml(data, 'p1', { 'file:///a.jpg': 'data:image/jpeg;base64,BBBB', 'file:///b.jpg': 'data:image/jpeg;base64,CCCC' }, new Date('2026-12-16T00:00:00Z'));
+  assert.ok(html.startsWith('<!DOCTYPE html>'));
+  assert.ok(html.includes('Tomato &lt;1&gt;'), 'names are escaped');
+  assert.ok(html.includes('Before and after') && html.includes('BBBB') && html.includes('CCCC'));
+  assert.ok(html.includes('Severe · 31%') && html.includes('91%'));
+  assert.ok(html.includes('1 of 2 schedule steps done (50%)'));
+  assert.ok(html.includes('New leaves look clean &amp; green'));
+  assert.ok(html.includes('AAAA'), 'latest heatmap is shown');
+  assert.ok(!html.includes('file:///'), 'no phone file paths in the PDF');
+  assert.throws(() => buildReportHtml(data, 'missing', {}));
+});

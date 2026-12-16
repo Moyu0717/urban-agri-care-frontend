@@ -118,6 +118,7 @@ import { goHome } from '../components/Ui';
 import { removeJournalEntry, removePlantData } from '../services/storage/planUpdates';
 import { useDeleteScan, useUndoableDelete } from '../services/storage/useUndoableDelete';
 import { useThemeVersion } from '../useThemeVersion';
+import { exportPlantReport } from '../services/report/export';
 
 type TimelineFilter = 'all' | 'diagnosis' | 'photo' | 'observation' | 'note';
 const FILTERS: { key: TimelineFilter; label: string; icon: IconName }[] = [
@@ -137,6 +138,7 @@ export default function Journal() {
   const { data, update, error: storeError } = useLocalStore();
   const [note, setNote] = useState('');
   const [message, setMessage] = useState('');
+  const [exporting, setExporting] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [newName, setNewName] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -194,6 +196,14 @@ export default function Journal() {
       else await undoableDelete('Entry deleted', (old) => removeJournalEntry(old, target.id), { photos: [target.photoUri, ...(target.kind === 'observation' ? [] : target.photos ?? [])] });
     } catch { setMessage('It was not deleted. Try again.'); }
   };
+  /** Progress report PDF: scans, before/after photos, care plans and journal, then the share sheet. */
+  const exportReport = async () => {
+    if (!plant || exporting) return;
+    setExporting(true);
+    try { await exportPlantReport(data, plant.id, plant.name); }
+    catch (cause) { console.warn('[report] PDF failed:', cause); setMessage('The PDF report could not be made. Try again.'); }
+    finally { setExporting(false); }
+  };
   /** Completed-task entries follow the care plan's checkboxes, so they are undone there instead. */
   const canDelete = (item: TimelineItem) => item.kind !== 'task';
   const timeline: TimelineItem[] = [
@@ -227,6 +237,7 @@ export default function Journal() {
         <Chip icon="camera-outline" label="Camera" onPress={() => void addPhoto('camera')} />
         <Chip icon="git-compare-outline" label="Compare" onPress={() => router.push({ pathname: '/compare', params: { plantId } })} />
         <Chip icon="share-social-outline" label="Share" onPress={() => router.push({ pathname: '/share', params: { plantId } })} />
+        <Chip icon="document-text-outline" label={exporting ? 'Making PDF…' : 'PDF report'} active={exporting} onPress={() => void exportReport()} />
       </View>
     </View>
     <Notice message={message} onClear={() => setMessage('')} />
@@ -279,7 +290,8 @@ const s = themed(() => StyleSheet.create({
   editBtn: { width: 34, height: 34, borderRadius: 10, backgroundColor: theme.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   metaItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   meta: { color: theme.muted, fontFamily: font.regular, fontSize: type.small },
-  chips: { flexDirection: 'row', justifyContent: 'space-between' },
+  // Five chips: on narrow phones the last one wraps to a second row instead of overflowing.
+  chips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
   text: { fontFamily: font.regular, fontSize: type.body, color: theme.text, lineHeight: lineHeight(type.body) },
   tlRow: { flexDirection: 'row', gap: 12 },
   tlRail: { width: 28, alignItems: 'center' },
