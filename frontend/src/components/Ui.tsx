@@ -44,19 +44,20 @@ export function goTab(path: '/' | '/schedule' | '/plants' | '/history', from: Ta
  */
 export function Page({ title, subtitle, back = false, tab, right, hero, tint, footer, children }: PropsWithChildren<{ title?: string; subtitle?: string; back?: boolean; tab?: TabKey; right?: ReactNode; hero?: ReactNode; tint?: string; /** Pinned under the scrolling content (e.g. a chat input); it rises with the keyboard and the list keeps to its end. */ footer?: ReactNode }>) {
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  const topBar = back || right ? <View style={[s.topBar, footer ? s.pinnedTop : null]}>
+    {back ? <RoundButton icon="chevron-back" label="Back" onPress={goBack} /> : <View />}
+    {back && title ? <Text style={s.topTitle} numberOfLines={1}>{t(title)}</Text> : null}
+    <View style={s.topRight}>{right}{back ? <RoundButton icon="home-outline" label="Home" onPress={goHome} /> : null}{!right && !back ? <View style={{ width: 36 }} /> : null}</View>
+  </View> : null;
   const body = <ScrollView ref={scroller} style={{ flex: 1 }} contentContainerStyle={[s.content, tab && { paddingBottom: 120 }, footer ? { paddingBottom: 12 } : null]} keyboardShouldPersistTaps="handled" onContentSizeChange={footer ? () => scroller.current?.scrollToEnd({ animated: true }) : undefined}>
-      {back || right ? <View style={s.topBar}>
-        {back ? <RoundButton icon="chevron-back" label="Back" onPress={goBack} /> : <View />}
-        {back && title ? <Text style={s.topTitle} numberOfLines={1}>{t(title)}</Text> : null}
-        <View style={s.topRight}>{right}{back ? <RoundButton icon="home-outline" label="Home" onPress={goHome} /> : null}{!right && !back ? <View style={{ width: 36 }} /> : null}</View>
-      </View> : null}
+      {footer ? null : topBar}
       {hero}
       {!back && title ? <Text style={s.title}>{t(title)}</Text> : null}
       {subtitle ? <Text style={s.subtitle}>{t(subtitle)}</Text> : null}
       <FadeIn>{children}</FadeIn>
     </ScrollView>;
   return <SafeAreaView style={[s.safe, tint ? { backgroundColor: tint } : null]} edges={footer ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']}>
-    {footer ? <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">{body}<View style={s.footer}>{footer}</View></KeyboardAvoidingView> : body}
+    {footer ? <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">{topBar}{body}<View style={s.footer}>{footer}</View></KeyboardAvoidingView> : body}
     {tab ? <TabBar active={tab} /> : null}
   </SafeAreaView>;
 }
@@ -200,6 +201,8 @@ export const ui = themed(() => StyleSheet.create({
 const s = themed(() => StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.background },
   content: { width: '100%', maxWidth: 540, alignSelf: 'center', paddingHorizontal: 18, paddingTop: 8, paddingBottom: 48 },
+  // With a pinned footer (chat) the top bar stays put too, outside the scrolling list.
+  pinnedTop: { width: '100%', maxWidth: 540, alignSelf: 'center', paddingHorizontal: 18, paddingTop: 8 },
   footer: { width: '100%', maxWidth: 540, alignSelf: 'center', paddingHorizontal: 18, paddingTop: 6, paddingBottom: 10 },
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, gap: 12 },
   topRight: { flexDirection: 'row', gap: 8 },

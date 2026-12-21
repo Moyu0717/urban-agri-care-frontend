@@ -121,6 +121,7 @@ export const ms: Record<string, string> = {
   'Delete this scan?': 'Padam imbasan ini?', 'Its photo is removed from the Gallery too.': 'Gambarnya juga dibuang dari Galeri.',
   'No photos yet. Photos from scans and plant journals show up here.': 'Belum ada gambar. Gambar daripada imbasan dan jurnal pokok dipaparkan di sini.',
   'Weather': 'Cuaca',
+  'Leaf chat': 'Sembang daun',
   'High': 'Tinggi',
   'Low': 'Rendah',
   'Search diagnoses': 'Cari diagnosis',
