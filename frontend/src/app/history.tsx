@@ -100,14 +100,14 @@ function ScanThumb({ diagnosis }: { diagnosis: Diagnosis }) {
     return (
       <Image
         source={{ uri: diagnosis.photoUri }}
-        style={s.thumb}
+        style={[s.thumb, { borderColor: tone.main }]}
         resizeMode="cover"
         onError={() => setFailed(true)}
       />
     );
   }
   return (
-    <View style={[s.thumbFallback, { backgroundColor: tone.soft }]}>
+    <View style={[s.thumbFallback, { backgroundColor: tone.soft, borderColor: tone.main }]}>
       <Icon name={fallbackIcon} size={20} color={tone.main} />
     </View>
   );
@@ -167,13 +167,12 @@ export default function History() {
         >
           <ScanThumb diagnosis={diagnosis} />
           <View style={s.cardBody}>
+            {/* Status by colour (photo ring + icon), not a text pill: celine's rule for status. */}
+            <Text style={s.cardTitle} numberOfLines={1}>{t(diagnosis.crop)}</Text>
             <View style={s.cardTop}>
-              <Text style={s.cardTitle} numberOfLines={1}>{t(diagnosis.crop)}</Text>
-              <View style={[s.badge, { backgroundColor: tone.soft }]}>
-                <Text style={[s.badgeText, { color: tone.main }]}>{t(diagnosis.status)}</Text>
-              </View>
+              <Icon name={diagnosis.status === 'Healthy' ? 'checkmark-circle' : diagnosis.status === 'Unhealthy' ? 'alert-circle' : 'help-circle'} size={14} color={tone.main} />
+              <Text style={[s.cardSub, { color: tone.main, fontFamily: font.semibold }]} numberOfLines={1}>{t(displayCondition(diagnosis.condition))}</Text>
             </View>
-            <Text style={s.cardSub} numberOfLines={1}>{t(displayCondition(diagnosis.condition))}</Text>
             <Text style={s.meta} numberOfLines={1}>{formatWhen(diagnosis.createdAt)}{plant ? ` · ${plant}` : ''}</Text>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel={t('Delete diagnosis')} onPress={() => setDeleting(diagnosis)} hitSlop={8} style={s.trash}><Icon name="trash-outline" size={17} color={theme.danger} /></Pressable>
@@ -196,13 +195,11 @@ const s = themed(() => StyleSheet.create({
   statusText: { fontFamily: font.medium, fontSize: type.small, color: theme.text },
   dot: { width: 8, height: 8, borderRadius: 4 },
   card: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: theme.surface, borderRadius: 18, padding: 10, marginBottom: 10, ...shadow },
-  thumb: { width: 52, height: 52, borderRadius: 12, backgroundColor: theme.primarySoft },
-  thumbFallback: { width: 52, height: 52, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  thumb: { width: 52, height: 52, borderRadius: 12, backgroundColor: theme.primarySoft, borderWidth: 2 },
+  thumbFallback: { width: 52, height: 52, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 2 },
   cardBody: { flex: 1, gap: 2 },
-  cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   cardTitle: { fontFamily: font.semibold, fontSize: type.body, color: theme.text, flex: 1 },
-  cardSub: { fontFamily: font.regular, fontSize: type.small, color: theme.text },
-  badge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 },
-  badgeText: { fontFamily: font.semibold, fontSize: type.caption },
+  cardSub: { flexShrink: 1, fontFamily: font.regular, fontSize: type.small, color: theme.text },
   meta: { fontFamily: font.regular, fontSize: type.caption, color: theme.muted },
 }));
