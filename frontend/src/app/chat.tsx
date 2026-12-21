@@ -71,7 +71,8 @@ const s = themed(() => StyleSheet.create({
   scanSub: { fontFamily: font.regular, fontSize: type.caption, color: theme.muted, marginTop: 2, lineHeight: lineHeight(type.caption) },
   bubble: { borderRadius: 18, padding: 12, marginBottom: 10, maxWidth: '92%' },
   mine: { alignSelf: 'flex-end', backgroundColor: theme.primary },
-  theirs: { alignSelf: 'flex-start', backgroundColor: theme.surface, ...shadow },
+  // Answers take the full bubble width: step lists inside would otherwise shrink to a narrow column.
+  theirs: { alignSelf: 'flex-start', width: '92%', backgroundColor: theme.surface, ...shadow },
   refused: { borderWidth: 1, borderColor: theme.border },
   mineText: { fontFamily: font.regular, fontSize: type.body, color: '#fff', lineHeight: lineHeight(type.body) },
   tag: { fontFamily: font.regular, fontSize: type.caption, color: theme.muted, marginTop: 4 },
