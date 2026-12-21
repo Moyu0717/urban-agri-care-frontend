@@ -193,7 +193,7 @@ test('clear all data removes plants, scans, plans, journal and photos but keeps 
   assert.deepEqual(next.routine, old.routine); assert.deepEqual(next.consent, old.consent);
 });
 
-test('deleting a plant removes its plans and schedule, and orphan plans are hidden', async () => {
+test('deleting a plant removes its scans, plans and schedule, and orphan plans are hidden', async () => {
   const { removePlantData, livePlans, removeSlot, removeSchedule } = await import('../src/services/storage/planUpdates');
   const slot = (id: string) => ({ id, date: '2026-12-12', time: 600, task: 'Water', reason: '', kind: 'water' as const });
   const plan = (id: string, plantId: string) => ({ id, plantId, diagnosisId: 'd', guidanceId: 'g', source: '', markdown: '', tasks: [], createdAt: '', schedule: { createdAt: '', source: '', slots: [slot('a'), slot('b')] } });
@@ -201,6 +201,13 @@ test('deleting a plant removes its plans and schedule, and orphan plans are hidd
   assert.deepEqual(livePlans(data).map((p) => p.id), ['x', 'y']);
   const after = removePlantData(data, 'p1');
   assert.deepEqual(after.plans.map((p) => p.id), ['y', 'orphan']);
+  // Its scans leave History too, with their guidance and journal entries; other plants' scans stay.
+  const scan = (id: string, plantId: string) => ({ id, label: 'x', crop: 'Tomato', condition: 'Early blight', status: 'Unhealthy' as const, createdAt: '', isMock: true, plantId });
+  const withScans = { ...data, diagnoses: [scan('d1', 'p1'), scan('d2', 'p2')], guidance: [{ id: 'g1', diagnosisId: 'd1' }, { id: 'g2', diagnosisId: 'd2' }] as unknown as typeof data.guidance, journal: [{ id: 'j', plantId: 'p2', kind: 'task' as const, text: '', createdAt: '', diagnosisId: 'd1' }] };
+  const gone = removePlantData(withScans, 'p1');
+  assert.deepEqual(gone.diagnoses.map((d) => d.id), ['d2']);
+  assert.deepEqual(gone.guidance.map((g) => g.id), ['g2']);
+  assert.equal(gone.journal.length, 0);
   assert.deepEqual(livePlans(after).map((p) => p.id), ['y']);
   assert.deepEqual(removeSlot(data, 'x', 'a').plans[0].schedule?.slots.map((s) => s.id), ['b']);
   assert.equal(removeSchedule(data, 'x').plans[0].schedule, undefined);

@@ -49,11 +49,21 @@ export const removeSchedule = (old: LocalData, planId: string): LocalData => ({
   plans: old.plans.map((plan) => plan.id === planId ? { ...plan, schedule: undefined, checkInAt: undefined, reminderId: undefined } : plan),
 });
 
-/** Delete a plant with everything that belongs to it: plans and their schedules, and journal. Scans stay in History, unlinked. */
-export const removePlantData = (old: LocalData, plantId: string): LocalData => ({
-  ...old,
-  plants: old.plants.filter((item) => item.id !== plantId),
-  plans: old.plans.filter((item) => item.plantId !== plantId),
-  journal: old.journal.filter((item) => item.plantId !== plantId),
-  diagnoses: old.diagnoses.map((item) => item.plantId === plantId ? { ...item, plantId: undefined } : item),
-});
+/** The scans saved for a plant, which go with it when the plant is deleted. */
+export const plantScanIds = (data: LocalData, plantId: string) => new Set(data.diagnoses.filter((item) => item.plantId === plantId).map((item) => item.id));
+
+/**
+ * Delete a plant with everything that belongs to it: its scans (History and Gallery), their guidance, its care
+ * plans and schedules, and its journal. Nothing of it is left behind elsewhere in the app.
+ */
+export const removePlantData = (old: LocalData, plantId: string): LocalData => {
+  const scans = plantScanIds(old, plantId);
+  return {
+    ...old,
+    plants: old.plants.filter((item) => item.id !== plantId),
+    plans: old.plans.filter((item) => item.plantId !== plantId && !scans.has(item.diagnosisId)),
+    journal: old.journal.filter((item) => item.plantId !== plantId && !(item.diagnosisId && scans.has(item.diagnosisId))),
+    diagnoses: old.diagnoses.filter((item) => !scans.has(item.id)),
+    guidance: old.guidance.filter((item) => !scans.has(item.diagnosisId)),
+  };
+};
