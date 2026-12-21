@@ -118,6 +118,7 @@ import { goHome } from '../components/Ui';
 import { removeJournalEntry, removePlantData } from '../services/storage/planUpdates';
 import { useDeleteScan, useUndoableDelete } from '../services/storage/useUndoableDelete';
 import { useThemeVersion } from '../useThemeVersion';
+import { t } from '../i18n';
 import { exportPlantReport } from '../services/report/export';
 import HealthRing, { bandColour } from '../components/HealthRing';
 import { RecoveryCard } from '../components/InsightCards';
@@ -207,7 +208,7 @@ export default function Journal() {
     if (!plant || exporting) return;
     setExporting(true);
     try { await exportPlantReport(data, plant.id, plant.name); }
-    catch (cause) { console.warn('[report] PDF failed:', cause); setMessage('The PDF report could not be made. Try again.'); }
+    catch (cause) { console.log('[report] PDF failed:', cause instanceof Error ? cause.message : cause); toast(t('The PDF report could not be made. Try again.'), 'alert-circle'); }
     finally { setExporting(false); }
   };
   /** Completed-task entries follow the care plan's checkboxes, so they are undone there instead. */

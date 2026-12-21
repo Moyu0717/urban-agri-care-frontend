@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { File, Paths } from 'expo-file-system';
 import type { LocalData } from '../../types/models';
 import { buildReportHtml, reportPhotoUris, type ReportPhotos } from './html';
 
@@ -26,6 +27,12 @@ export async function exportPlantReport(data: LocalData, plantId: string, plantN
   const html = buildReportHtml(data, plantId, photos);
   if (Platform.OS === 'web') { await Print.printAsync({ html }); return; }
   const { uri } = await Print.printToFileAsync({ html, base64: false });
-  if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: `${plantName} progress report` });
-  else await Print.printAsync({ uri });
+  // Expo Go may only share files inside the app's own folders, and the print output is written elsewhere, so a copy
+  // with a readable name is made in the app's cache and that copy is shared.
+  const name = `${plantName.replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '') || 'plant'}-report.pdf`;
+  const copy = new File(Paths.cache, name);
+  if (copy.exists) copy.delete();
+  new File(uri).copy(copy);
+  if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(copy.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: `${plantName} progress report` });
+  else await Print.printAsync({ uri: copy.uri });
 }

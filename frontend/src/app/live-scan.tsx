@@ -100,8 +100,8 @@ export default function LiveScan() {
   const tone = statusColors(ok ? (isHealthyLabel(result.label!) ? 'Healthy' : (result.confidence ?? 0) < 0.6 ? 'Uncertain' : 'Unhealthy') : 'Uncertain');
   const isSteady = ok && steady >= STEADY_FRAMES;
   const hint = !result ? L('Point the camera at one leaf…', 'Halakan kamera pada satu daun…')
-    : result.status === 'not_leaf' ? L('No leaf in view. Point at one leaf.', 'Tiada daun kelihatan. Halakan pada satu daun.')
-      : result.status === 'unsupported' ? L('This leaf is not chilli, pepper, potato, rice or tomato.', 'Daun ini bukan cili, lada, kentang, padi atau tomato.')
+    // A camera frame of a room is often read as "another plant's leaf", so both answers get the same neutral hint.
+    : result.status === 'not_leaf' || result.status === 'unsupported' ? L('Point at one chilli, pepper, potato, rice or tomato leaf.', 'Halakan pada satu daun cili, lada, kentang, padi atau tomato.')
         : result.status === 'retake' ? L('Move closer and keep the leaf in good light.', 'Dekatkan kamera dan pastikan daun dalam cahaya yang baik.')
           : result.status === 'not_sure' ? (result.candidates.length >= 2 ? nextPhotoTip(result.candidates[0].label, result.candidates[1].label) : L('Not sure yet. Move closer and hold still.', 'Belum pasti. Dekatkan kamera dan pegang dengan stabil.'))
             : isSteady ? L('Steady. Tap Save to keep this scan.', 'Stabil. Ketik Simpan untuk menyimpan imbasan ini.') : L('Hold still…', 'Pegang dengan stabil…');
