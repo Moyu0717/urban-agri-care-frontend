@@ -163,7 +163,7 @@ export default function History() {
           accessibilityRole="button"
           onPress={() => router.push({ pathname: '/result', params: { id: diagnosis.id, view: '1' } })}
           onLongPress={() => setDeleting(diagnosis)}
-          style={s.card}
+          style={[s.card, { borderColor: tone.main, backgroundColor: tone.soft }]}
         >
           <ScanThumb diagnosis={diagnosis} />
           <View style={s.cardBody}>
@@ -187,14 +187,14 @@ export default function History() {
 }
 
 const s = themed(() => StyleSheet.create({
-  trash: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.surfaceAlt },
+  trash: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.surface },
   search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: theme.surface, borderRadius: 14, paddingHorizontal: 12, minHeight: 42, marginBottom: 12, ...shadow },
   searchInput: { flex: 1, fontFamily: font.regular, fontSize: type.body, color: theme.text, paddingVertical: 8, outlineWidth: 0 },
   filters: { flexDirection: 'row', gap: 6, marginBottom: 12 },
   status: { flexGrow: 1, flexShrink: 1, justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 7, paddingHorizontal: 8, borderRadius: 999, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface },
   statusText: { fontFamily: font.medium, fontSize: type.small, color: theme.text },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  card: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: theme.surface, borderRadius: 18, padding: 10, marginBottom: 10, ...shadow },
+  card: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: theme.surface, borderRadius: 18, borderWidth: 1.5, padding: 10, marginBottom: 10, ...shadow },
   thumb: { width: 52, height: 52, borderRadius: 12, backgroundColor: theme.primarySoft, borderWidth: 2 },
   thumbFallback: { width: 52, height: 52, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 2 },
   cardBody: { flex: 1, gap: 2 },
