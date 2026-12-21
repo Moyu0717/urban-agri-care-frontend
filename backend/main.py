@@ -313,6 +313,10 @@ async def plant_mismatch(image_bytes, label, strict=True):
                 if capsicum_strict else None)
     if named == group:
         return None
+    if named and named != group and not strict:
+        # Gallery photo: the leaf checks already passed, and Pl@ntNet often mixes up tomato and potato leaves
+        # (both Solanum), so the disease model's own answer stands (as it did before the strict policy).
+        return None
     if named and named != group:
         # Pl@ntNet sees another of our crops: name it, ask for a clearer photo, never give the other crop's disease.
         return await not_sure_response(image_bytes, NotSureError(NOT_SURE_MESSAGE, [], reason="plant_mismatch"),

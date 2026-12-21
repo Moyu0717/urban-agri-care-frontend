@@ -566,3 +566,14 @@ def test_gallery_not_sure_gives_guesses_never_retake_tips(monkeypatch):
     monkeypatch.setattr(main, "diagnose_image", run)
     body = client.post("/diagnose?source=gallery", files={"file": ("leaf.jpg", jpeg((10, 20, 10)), "image/jpeg")}).json()
     assert body["retake_tips"] == [] and len(body["second_opinion"]) == 2 and "retake" not in body["detail"].lower()
+
+
+def test_gallery_answer_is_not_blocked_when_plantnet_names_another_of_our_crops(monkeypatch):
+    monkeypatch.setattr(main, "diagnose_image", lambda _, strict=True: {
+        "label": "Potato___Early_blight", "confidence": 0.9, "model_version": "t", "details": {"top_predictions": []}})
+    monkeypatch.setattr(classifier, "USE_LEAF_CHECKS", True)
+    monkeypatch.setattr(main, "identify_plant", lambda _: {"is_leaf": True, "common_name": "Tomato", "scientific_name": "Solanum lycopersicum",
+                                                            "confidence": "high", "candidates": "Tomato"})
+    gallery = client.post("/diagnose?source=gallery", files={"file": ("leaf.jpg", jpeg(), "image/jpeg")})
+    assert gallery.status_code == 200 and gallery.json()["label"] == "Potato___Early_blight"
+    assert post(jpeg()).status_code == 422  # camera photos keep the plant check

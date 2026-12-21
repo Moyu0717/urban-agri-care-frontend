@@ -61,6 +61,12 @@ function notifications(): NotificationsApi | null {
   return loaded;
 }
 
+/** Call once at app start: sets how notifications show while the app is open (banner + sound). Without it, a
+ * reminder that fires while the app is in front is not shown on iPhone. */
+export function initNotifications() {
+  if (Platform.OS !== 'web') notifications();
+}
+
 function requireNotifications(): NotificationsApi {
   const mod = notifications();
   if (!mod) throw new Error('Reminders are not available in this build of the app.');
@@ -141,7 +147,10 @@ export async function syncSlotReminders(
 
   await ensurePermission(Notifications);
   // Weather-aware: no watering reminder on a rainy day, and a fungus warning on humid days (last saved forecast).
-  const due = reminderPlan(slots, await cachedForecast(), plantName);
+  // A step set for the current minute (for example edited to "now") still fires, a few seconds from now.
+  const now = Date.now();
+  const due = reminderPlan(slots, await cachedForecast(), plantName, now - 60_000)
+    .map((item) => (item.date.getTime() <= now + 2000 ? { ...item, date: new Date(now + 5000) } : item));
 
   return Promise.all(
     due.map(({ body, date }) =>
