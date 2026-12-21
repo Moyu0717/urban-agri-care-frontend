@@ -112,3 +112,21 @@ test('a retake answer carries tips on what to change', async () => {
   assert.deepEqual(errorForStatus(422, 'x', undefined, undefined, errorTips(raw)).tips, ['too_dark', 'show_whole_leaf']);
   assert.equal(errorTips('{"detail":"x"}'), undefined);
 });
+
+test('second opinion: honest wording and the user can save either guess as their choice', async () => {
+  const { secondOpinionIntro, chosenDiagnosis } = await import('../src/services/insight/secondOpinion');
+  const far: [{ label: string; confidence: number }, { label: string; confidence: number }] = [{ label: 'Potato___Late_blight', confidence: 0.74 }, { label: 'Potato___healthy', confidence: 0.03 }];
+  const close: typeof far = [{ label: 'Tomato___Early_blight', confidence: 0.45 }, { label: 'Tomato___Target_Spot', confidence: 0.4 }];
+  assert.match(secondOpinionIntro(far, false), /leans towards.*74%.*75%/);
+  assert.doesNotMatch(secondOpinionIntro(far, false), /torn|decide between/);
+  assert.match(secondOpinionIntro(close, false), /torn between two close answers/);
+  const best = chosenDiagnosis(far, 0, 'scan-1', 'file://leaf.jpg', '2026-12-21T00:00:00.000Z');
+  assert.equal(best.label, 'Potato___Late_blight');
+  assert.equal(best.status, 'Unhealthy');
+  assert.equal(best.userChoice, true);
+  assert.equal(best.alternatives?.[0].label, 'Potato___healthy');
+  const runnerUp = chosenDiagnosis(far, 1, 'scan-2', 'file://leaf.jpg');
+  assert.equal(runnerUp.label, 'Potato___healthy');
+  assert.equal(runnerUp.status, 'Healthy');
+  assert.equal(runnerUp.crop, 'Potato');
+});
