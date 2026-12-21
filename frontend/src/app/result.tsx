@@ -202,6 +202,7 @@ import { font, shadow, statusColors, statusTone, theme, type, lineHeight, themed
 import PersistedPhoto from '../components/PersistedPhoto';
 import { useThemeVersion } from '../useThemeVersion';
 import { t } from '../i18n';
+import { apiMessage } from '../services/api/messages';
 import { ExplainCard, SecondOpinionCard } from '../components/InsightCards';
 import { explainDiagnosis } from '../services/insight/explain';
 import { secondOpinionFor } from '../services/insight/secondOpinion';
@@ -270,7 +271,7 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
       if (controller.signal.aborted) return;
       await update((current) => ({ ...current, guidance: [...current.guidance.filter((item) => item.id !== value.id), value] }));
     } catch (cause) {
-      if (!controller.signal.aborted) setErrors((old) => ({ ...old, [next]: cause instanceof ApiError ? `${cause.code}: ${cause.message}` : `Could not save guidance: ${String(cause)}` }));
+      if (!controller.signal.aborted) setErrors((old) => ({ ...old, [next]: cause instanceof ApiError ? apiMessage(cause.message) : 'Could not save. Try again.' }));
     } finally { inFlight.current[next] = false; if (!controller.signal.aborted) setPending((old) => ({ ...old, [next]: false })); }
   };
   if (!diagnosis) return <Page title="Model Result" back><Banner tone="error" text="Diagnosis not found. Return to Home." /><Button label="Home" icon="home" onPress={goHome} /></Page>;
@@ -308,7 +309,7 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
     try {
       await update((old) => applyCorrection(old, id, { label: pick.label, condition, status: condition === 'Healthy' ? 'Healthy' : 'Unhealthy', share: shareOn, createdAt: new Date().toISOString() }));
       setFixing(false); setMode(null); toast('Result corrected');
-    } catch (cause) { setFixError(`Could not save: ${String(cause)}`); }
+    } catch { setFixError('Could not save. Try again.'); }
   };
   return <Page back tint={tone.tint} right={viewOnly ? undefined : <RoundButton showLabel icon="time-outline" label="History" onPress={() => router.push('/history')} />} hero={<View style={[s.hero, { backgroundColor: tone.soft }]}>
     {diagnosis.photoUri

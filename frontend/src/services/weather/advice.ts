@@ -2,10 +2,10 @@ import type { ScheduleSlot } from '../../types/models';
 import { t } from '../../i18n';
 
 /** One day of the Open-Meteo forecast. */
-export type WeatherDay = { date: string; rainMm: number; rainChance: number; humidity: number; tempMax: number; tempMin?: number; code: number };
+export type WeatherDay = { date: string; rainMm: number; rainChance: number; humidity: number; tempMax: number; tempMin?: number; code: number; uv?: number; sunrise?: string; sunset?: string };
 /** The weather right now (Open-Meteo "current", updated every 15 minutes), and the rain chance in the next 3 hours. */
 export type WeatherHour = { time: string; temp: number; code: number; rainChance: number };
-export type WeatherNow = { time: string; temp: number; humidity: number; rainingMm: number; code: number; rainChanceSoon: number; hours?: WeatherHour[] };
+export type WeatherNow = { time: string; temp: number; humidity: number; rainingMm: number; code: number; rainChanceSoon: number; hours?: WeatherHour[]; feels?: number; wind?: number };
 export type Forecast = { fetchedAt: string; place: string; approximate: boolean; days: WeatherDay[]; now?: WeatherNow };
 
 /** WMO weather code -> a short description and icon. */
@@ -67,9 +67,9 @@ export function adaptForecast(value: unknown, place: string, approximate: boolea
   const cur = (key: string) => { const v = current?.[key]; return typeof v === 'number' && Number.isFinite(v) ? v : undefined; };
   const soon = Array.isArray(hourly?.precipitation_probability) ? (hourly!.precipitation_probability as unknown[]).slice(0, 3).filter((v): v is number => typeof v === 'number') : [];
   const nowValue: WeatherNow | undefined = current && cur('temperature_2m') !== undefined && cur('relative_humidity_2m') !== undefined
-    ? { time: typeof current.time === 'string' ? current.time : '', temp: cur('temperature_2m')!, humidity: cur('relative_humidity_2m')!, rainingMm: cur('precipitation') ?? 0, code: cur('weather_code') ?? 0, rainChanceSoon: soon.length ? Math.max(...soon) : 0, ...(hoursOf(hourly, typeof current.time === 'string' ? current.time : '')) }
+    ? { time: typeof current.time === 'string' ? current.time : '', temp: cur('temperature_2m')!, humidity: cur('relative_humidity_2m')!, rainingMm: cur('precipitation') ?? 0, code: cur('weather_code') ?? 0, rainChanceSoon: soon.length ? Math.max(...soon) : 0, ...(hoursOf(hourly, typeof current.time === 'string' ? current.time : '')), ...(cur('apparent_temperature') !== undefined ? { feels: cur('apparent_temperature') } : {}), ...(cur('wind_speed_10m') !== undefined ? { wind: cur('wind_speed_10m') } : {}) }
     : undefined;
-  const days = (time as string[]).map((date, i) => ({ date, rainMm: num('precipitation_sum', i), rainChance: num('precipitation_probability_max', i), humidity: num('relative_humidity_2m_mean', i), tempMax: num('temperature_2m_max', i), ...(list('temperature_2m_min') ? { tempMin: num('temperature_2m_min', i) } : {}), code: num('weather_code', i) }));
+  const days = (time as string[]).map((date, i) => ({ date, rainMm: num('precipitation_sum', i), rainChance: num('precipitation_probability_max', i), humidity: num('relative_humidity_2m_mean', i), tempMax: num('temperature_2m_max', i), ...(list('temperature_2m_min') ? { tempMin: num('temperature_2m_min', i) } : {}), code: num('weather_code', i), ...(list('uv_index_max') ? { uv: num('uv_index_max', i) } : {}), ...(typeof list('sunrise')?.[i] === 'string' ? { sunrise: list('sunrise')![i] as string } : {}), ...(typeof list('sunset')?.[i] === 'string' ? { sunset: list('sunset')![i] as string } : {}) }));
   return { fetchedAt: now.toISOString(), place, approximate, days, ...(nowValue ? { now: nowValue } : {}) };
 }
 
@@ -86,7 +86,7 @@ function hoursOf(hourly: Record<string, unknown> | undefined, nowTime: string): 
 export function forecastUrl(latitude: number, longitude: number) {
   // Rounded to about 1 km: enough for the weather, and the exact position never leaves the phone.
   const lat = latitude.toFixed(2); const lon = longitude.toFixed(2);
-  return `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,precipitation,weather_code&hourly=precipitation_probability,temperature_2m,weather_code&forecast_hours=25&daily=precipitation_sum,precipitation_probability_max,relative_humidity_2m_mean,temperature_2m_max,temperature_2m_min,weather_code&timezone=auto&forecast_days=7`;
+  return `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,precipitation,weather_code,apparent_temperature,wind_speed_10m&hourly=precipitation_probability,temperature_2m,weather_code&forecast_hours=25&daily=precipitation_sum,precipitation_probability_max,relative_humidity_2m_mean,temperature_2m_max,temperature_2m_min,weather_code,uv_index_max,sunrise,sunset&timezone=auto&forecast_days=7`;
 }
 
 /**

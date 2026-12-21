@@ -58,7 +58,7 @@ function LiveScan() {
       // Not sure between two answers: show both side by side and which photo to take next (second opinion).
       if (cause instanceof ApiError && cause.candidates && cause.candidates.length >= 2) { setGuesses([cause.candidates[0], cause.candidates[1]]); return; }
       if (!(cause instanceof ApiError && cause.code === 'image')) console.error('[scan] save/navigate failed:', cause);
-      setError(cause instanceof ApiError ? apiMessage(cause.message) : 'Could not save the result. Please retry.');
+      setError(cause instanceof ApiError ? apiMessage(cause.message) : 'Could not save. Try again.');
     }
   }, [update]);
 
@@ -69,7 +69,7 @@ function LiveScan() {
       if (!uri) return;
       setPhoto(uri);
       void analyse(uri);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+    } catch (cause) { setError(cause instanceof Error ? apiMessage(cause.message) : String(cause)); }
   };
   const cancel = () => { request.current?.abort(); setRunning(false); goBack(); };
 

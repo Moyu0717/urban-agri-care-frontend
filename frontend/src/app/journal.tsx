@@ -179,7 +179,7 @@ export default function Journal() {
       if (!uri) return;
       const entry: JournalEntry = { id: `photo-${Date.now()}`, plantId, kind: 'photo', text: 'Photo added', photoUri: uri, createdAt: new Date().toISOString() };
       await update((old) => ({ ...old, journal: [...old.journal, entry] })); setMessage('Photo copied and saved to this plant.');
-    } catch (cause) { setMessage(`Photo was not saved: ${String(cause)}`); }
+    } catch { setMessage('Photo not saved. Try again.'); }
   };
   // Deleting a plant removes its plans (and their reminders) and journal; its scans stay in History, unlinked.
   const removePlant = async () => {
@@ -208,7 +208,7 @@ export default function Journal() {
     if (!plant || exporting) return;
     setExporting(true);
     try { await exportPlantReport(data, plant.id, plant.name); }
-    catch (cause) { console.log('[report] PDF failed:', cause instanceof Error ? cause.message : cause); toast(t('The PDF report could not be made. Try again.'), 'alert-circle'); }
+    catch (cause) { console.log('[report] PDF failed:', cause instanceof Error ? cause.message : cause); toast(t('PDF failed. Try again.'), 'alert-circle'); }
     finally { setExporting(false); }
   };
   /** Completed-task entries follow the care plan's checkboxes, so they are undone there instead. */

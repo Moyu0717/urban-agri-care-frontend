@@ -27,7 +27,7 @@ export function SecondOpinionCard({ guesses, onPick, onRetake, saved }: { guesse
     <View style={s.head}><View style={[s.headIcon, { backgroundColor: statusColors('Uncertain').main }]}><Icon name="git-compare-outline" size={17} color="#fff" /></View><Text style={s.title}>{L('Second opinion', 'Pendapat kedua')}</Text></View>
     <Text style={s.text}>{saved
       ? L('The AI is not fully sure. These are its two best guesses:', 'AI tidak begitu pasti. Ini dua tekaan terbaiknya:')
-      : L('The AI could not decide between two answers, so nothing was saved. Its two best guesses:', 'AI tidak dapat memilih antara dua jawapan, jadi tiada apa disimpan. Dua tekaan terbaiknya:')}</Text>
+      : L('Not sure. Two best guesses:', 'Kurang pasti. Dua tekaan terbaik:')}</Text>
     <View style={s.pair}>{guesses.map((g, i) => {
       const tone = statusColors(isHealthyLabel(g.label) ? 'Healthy' : 'Unhealthy');
       return <Pressable key={g.label} disabled={!onPick || i === 0} accessibilityRole={onPick && i > 0 ? 'button' : undefined} onPress={() => onPick?.(g.label)} style={[s.guess, { backgroundColor: tone.soft }]}>

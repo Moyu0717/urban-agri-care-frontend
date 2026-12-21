@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import { adaptForecast, forecastUrl, weatherSignature, type Forecast } from './advice';
 
 /**
@@ -28,6 +28,22 @@ async function position(): Promise<{ latitude: number; longitude: number; place:
   } catch {
     return { ...DEFAULT, approximate: true };
   }
+}
+
+/**
+ * Asks for the phone's location (for the weather page's "Use my location"). When Android will not ask again,
+ * the app's settings page opens instead. Returns whether location is allowed now.
+ */
+export async function askLocation(): Promise<boolean> {
+  if (Platform.OS === 'web') return false;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const Location = require('expo-location') as typeof import('expo-location');
+    const asked = await Location.requestForegroundPermissionsAsync();
+    if (asked.granted) return true;
+    if (!asked.canAskAgain) await Linking.openSettings().catch(() => undefined);
+    return false;
+  } catch { return false; }
 }
 
 /** The forecast, from the cache when it is fresh. `fresh`: just downloaded and its rainy or humid days differ from before. */

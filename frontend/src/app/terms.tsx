@@ -17,12 +17,12 @@ export default function Terms() {
   const agreed = hasConsent(data.consent);
   const agree = async () => {
     try { await update((old) => ({ ...old, consent: { version: TERMS_VERSION, acceptedAt: new Date().toISOString() } })); toast('Thanks! Sharing is on'); goBack(); }
-    catch (cause) { setError(`Could not save: ${String(cause)}`); }
+    catch { setError('Could not save. Try again.'); }
   };
   // Withdrawing stops future sharing: unsent corrections are taken out of the queue too.
   const withdraw = async () => {
     try { await update((old) => ({ ...old, consent: undefined, diagnoses: old.diagnoses.map((item) => item.correction && !item.correction.sentAt ? { ...item, correction: { ...item.correction, share: false } } : item) })); setConfirm(false); toast('Consent withdrawn'); }
-    catch (cause) { setError(`Could not save: ${String(cause)}`); }
+    catch { setError('Could not save. Try again.'); }
   };
   return <Page title="Terms" back>
     <Card>

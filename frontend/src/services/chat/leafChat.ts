@@ -30,7 +30,7 @@ export function offlineAnswer(question: string, guidance: string): string {
   const ranked = lines.map((line) => ({ line, hits: [...words(line)].filter((w) => asked.has(w)).length })).sort((a, b) => b.hits - a.hits);
   const best = (ranked[0]?.hits ? ranked.filter((r) => r.hits > 0) : ranked).slice(0, 3).map((r) => `- ${r.line}`);
   if (!best.length) return L('The leaf chat needs the internet right now. Open Quick care for this scan\'s steps.', 'Sembang daun memerlukan internet sekarang. Buka Rawatan pantas untuk langkah imbasan ini.');
-  return `${L('I could not reach the AI, so here are the closest steps from this scan\'s care guidance:', 'Saya tidak dapat menghubungi AI, jadi ini langkah paling hampir daripada panduan rawatan imbasan ini:')}\n${best.join('\n')}`;
+  return `${L('AI offline. Closest care steps:', 'AI luar talian. Langkah rawatan terdekat:')}\n${best.join('\n')}`;
 }
 
 /**

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
+import { apiMessage } from '../services/api/messages';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { CameraView, useCameraPermissions } from 'expo-camera';
@@ -61,7 +62,7 @@ export default function LiveScan() {
             setResult(next); setError('');
           } catch (cause) {
             if (!active) break;
-            setError(cause instanceof ApiError ? cause.message : L('The camera frame could not be checked.', 'Bingkai kamera tidak dapat diperiksa.'));
+            setError(cause instanceof ApiError ? apiMessage(cause.message) : L('Could not check. Try again.', 'Tidak dapat diperiksa. Cuba lagi.'));
           } finally { busy.current = false; }
         }
         await new Promise((r) => setTimeout(r, FRAME_GAP_MS));
@@ -86,7 +87,7 @@ export default function LiveScan() {
       router.replace({ pathname: '/result', params: { id: diagnosis.id } });
     } catch (cause) {
       setSaving(false);
-      setError(cause instanceof ApiError ? cause.message : L('Could not save this scan. Hold still and try again.', 'Imbasan tidak dapat disimpan. Pegang kamera dengan stabil dan cuba lagi.'));
+      setError(cause instanceof ApiError ? apiMessage(cause.message) : L('Not saved. Hold still and retry.', 'Tidak disimpan. Pegang stabil dan cuba lagi.'));
     }
   };
 

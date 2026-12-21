@@ -102,7 +102,7 @@ export default function RoutinePlanner() {
   };
   /** Generate / Regenerate: a fresh week from the routine, saved straight away, then Home. */
   const generate = async () => {
-    if (!tasks.length) return setMessage('No tasks or guidance steps to schedule. Add tasks to the Care Plan first.');
+    if (!tasks.length) return setMessage('No steps yet. Add some in the Care Plan.');
     const severity = data.diagnoses.find((item) => item.id === plan?.diagnosisId)?.severity?.level;
     const made = generateSchedule(tasks, routine, new Date(), 7, severity);
     setSlots(made); setOpenId('');
@@ -120,7 +120,7 @@ const presetIcon: Record<string, IconName> = { Office: 'briefcase-outline', Earl
   const presetSummary = t(selectedPreset && !presetChanged ? presetInfo[selectedPreset.label] ?? '' : 'Custom times: steps go in your free time around them.');
   const outDays = weekOrder.filter((day) => routine.workDays.includes(day)).map((day) => dayNames[day]).join(', ');
 
-  if (!plan) return <Page title="Recovery Schedule" back><Banner tone="error" text="Care Plan not found. Open this from a Care Plan." /><Button label="Home" icon="home-outline" onPress={goHome} /></Page>;
+  if (!plan) return <Page title="Recovery Schedule" back><Banner tone="error" text="Care Plan not found." /><Button label="Home" icon="home-outline" onPress={goHome} /></Page>;
   return <Page title={plant?.name ?? 'Schedule'} back>
     <View style={[ui.rowWrap, { flexWrap: 'nowrap', gap: 6 }]}>{presets.map((preset) => <Choice fill key={preset.label} label={lang === 'ms' && preset.label === 'Home' ? 'Di rumah' : preset.label} active={preset.label === presetLabel} icon={presetIcon[preset.label] ?? 'person-outline'} onPress={() => pickPreset(preset)} />)}</View>
     <Text style={s.hint}>{presetSummary} {outDays ? t('Out {leave} to {back} on {days}, sleep {sleep}.', { leave: formatTime(routine.leave), back: formatTime(routine.back), days: outDays, sleep: formatTime(routine.sleep) }) : t('Sleep {sleep}.', { sleep: formatTime(routine.sleep) })}</Text>

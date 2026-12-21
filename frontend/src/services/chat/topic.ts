@@ -30,6 +30,6 @@ export function refusal(kind: 'fruit' | 'off_topic'): string {
   return kind === 'fruit'
     ? L("I can only help with the leaf in this scan. The model checks leaves, not fruit, so I can't say anything about the fruit, the harvest or whether it is safe to eat. You can ask me about the leaf's disease, its symptoms or its care steps.",
       'Saya hanya boleh membantu tentang daun dalam imbasan ini. Model ini memeriksa daun, bukan buah, jadi saya tidak boleh memberi maklumat tentang buah, hasil tuaian atau sama ada ia selamat dimakan. Anda boleh bertanya tentang penyakit daun, simptomnya atau langkah rawatannya.')
-    : L('Sorry, I can only answer questions about this leaf scan: the diagnosis, its symptoms, how it spreads and the care steps. Try one of the suggested questions.',
-      'Maaf, saya hanya boleh menjawab soalan tentang imbasan daun ini: diagnosis, simptom, cara ia merebak dan langkah rawatan. Cuba salah satu soalan cadangan.');
+    : L('I can only answer about this leaf scan. Try a suggested question.',
+      'Saya hanya boleh menjawab tentang imbasan daun ini. Cuba soalan cadangan.');
 }

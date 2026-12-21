@@ -72,7 +72,7 @@ export default function ShareCard() {
       await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: `${plant.name} progress`, UTI: 'public.png' });
     } catch {
       setExporting(false);
-      try { await shareText(); } catch (cause) { setMessage(`Could not open the share sheet: ${String(cause)}`); }
+      try { await shareText(); } catch { setMessage('Could not share. Try again.'); }
     } finally { setBusy(false); }
   };
 

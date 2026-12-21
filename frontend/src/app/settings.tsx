@@ -40,7 +40,7 @@ export default function Settings() {
     if (saving) return;
     setSaving(true);
     try { setSaved(await exportBackup(data, false)); await refreshBackups(); }
-    catch (cause) { toast(t('Backup failed: {reason}', { reason: cause instanceof Error ? cause.message : String(cause) }), 'alert-circle'); }
+    catch (cause) { console.log('[backup] failed:', cause instanceof Error ? cause.message : cause); toast(t('Backup failed. Try again.'), 'alert-circle'); }
     finally { setSaving(false); }
   };
   const openRestore = async () => {

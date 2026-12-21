@@ -8,10 +8,10 @@ const MAX_SIDE = 2048;
 export async function choosePhoto(source: 'camera' | 'library'): Promise<string | null> {
   if (source === 'camera') {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
-    if (!permission.granted) throw new Error('Camera permission was denied. You can enable it in device settings.');
+    if (!permission.granted) throw new Error('Camera is off. Allow it in phone Settings.');
   } else {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) throw new Error('Photo library permission was denied. You can enable it in device settings.');
+    if (!permission.granted) throw new Error('Photos are off. Allow them in phone Settings.');
   }
   const options = { mediaTypes: ['images'] as ImagePicker.MediaType[], quality: 0.8 as const };
   const result = source === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);

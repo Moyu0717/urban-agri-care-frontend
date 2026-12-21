@@ -37,8 +37,8 @@ export default function CarePlanScreen() {
   const plan = existing;
   const plant = data.plants.find((item) => item.id === plan?.plantId);
   const savePlan = async () => {
-    if (!diagnosis || !guidance) return setMessage('Diagnosis or selected guidance is unavailable.');
-    if (plan) return setMessage('A plan already exists for this diagnosis and guidance. Open it below.');
+    if (!diagnosis || !guidance) return setMessage('Not available.');
+    if (plan) return setMessage('Already planned. Open it below.');
     // A typed name that matches an existing plant means that same plant, so its history stays in one place.
     const selected = data.plants.find((item) => item.id === plantId) ?? data.plants.find((item) => item.name.trim().toLowerCase() === name.trim().toLowerCase());
     if (!selected && !name.trim()) return setFieldError('Choose a plant or type a new name.');
@@ -47,7 +47,7 @@ export default function CarePlanScreen() {
     try {
       await update((old) => ({ ...old, plants: newPlant ? [...old.plants, newPlant] : old.plants, diagnoses: old.diagnoses.map((item) => item.id === diagnosis.id ? { ...item, plantId: next.plantId } : item), plans: [...old.plans, next] }));
       router.replace({ pathname: '/routine', params: { planId: next.id, fresh: '1' } });
-    } catch { setMessage('Plan was not saved. Check local storage and retry.'); }
+    } catch { setMessage('Not saved. Try again.'); }
   };
   const toggleRemind = async () => {
     if (!plan?.schedule) return;

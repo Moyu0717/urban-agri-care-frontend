@@ -98,7 +98,7 @@ test('leaf chat refuses fruit questions politely and answers offline from the ca
   assert.equal(fruit.offTopic, true);
   assert.match(fruit.content, /leaves, not fruit/);
   setLangForTest('ms');
-  assert.match((await askLeafChat({ diagnosis, guidance: '', question: 'Siapa presiden Amerika? Who is the president', history: [] })).content, /^Maaf/);
+  assert.match((await askLeafChat({ diagnosis, guidance: '', question: 'Siapa presiden Amerika? Who is the president', history: [] })).content, /^Saya hanya boleh menjawab/);
   setLangForTest('en');
   const guidance = '## Quick fixes\n- Remove infected lower leaves and bin them.\n- Water at the base in the morning.';
   assert.match(offlineAnswer('How should I water it?', guidance), /Water at the base/);

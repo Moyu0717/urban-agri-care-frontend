@@ -18,7 +18,7 @@ export function LocalStoreProvider({ children }: { children: React.ReactNode }) 
     AsyncStorage.getItem(KEY).then((raw) => {
       const loaded = raw ? parseLocalData(raw) : emptyData();
       current.current = loaded; setData(loaded);
-    }).catch((cause) => { blocked.current = true; setError(`Saved data could not be read. It was not overwritten. ${String(cause)}`); }).finally(() => setReady(true));
+    }).catch((cause) => { blocked.current = true; setError('Saved data could not be read.'); }).finally(() => setReady(true));
   }, []);
   const update: Store['update'] = useCallback((change) => {
     const action = queue.current.catch(() => {}).then(async () => {
