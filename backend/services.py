@@ -29,7 +29,7 @@ class InvalidPredictionError(RuntimeError):
     """Raised when the vision layer returns output the API cannot trust."""
 
 
-def diagnose_image(image_bytes):
+def diagnose_image(image_bytes, strict=True):
     """Run the vision layer and return a normalised diagnosis.
 
     Args:
@@ -45,7 +45,7 @@ def diagnose_image(image_bytes):
         InvalidPredictionError: The model output failed validation.
     """
     try:
-        prediction = predict_leaf(image_bytes)
+        prediction = predict_leaf(image_bytes) if strict else predict_leaf(image_bytes, strict=False)
     except LowQualityImageError:
         raise
     except NotImplementedError as error:
