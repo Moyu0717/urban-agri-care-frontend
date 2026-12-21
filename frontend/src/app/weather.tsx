@@ -44,7 +44,7 @@ export default function Weather() {
   const now = view.forecast.now;
   const lines = todayAdvice(day, now?.hours ?? [], todayTasks);
   // Every care step by date, so each forecast day can say what its weather means for that day's steps.
-  const stepsByDate = new Map<string, { kind: ScheduleSlot['kind']; done?: boolean }[]>();
+  const stepsByDate = new Map<string, { kind: ScheduleSlot['kind']; done?: boolean; time: number }[]>();
   for (const slot of livePlans(data).flatMap((plan) => plan.schedule?.slots ?? [])) stepsByDate.set(slot.date, [...(stepsByDate.get(slot.date) ?? []), slot]);
   const week = view.forecast.days.filter((item) => item.date >= day.date).slice(0, 7);
   const humidity = Math.round(now ? now.humidity : day.humidity);
@@ -75,11 +75,11 @@ export default function Weather() {
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.days}>{week.map((item) => {
         const sky = describeCode(item.code, item.rainMm >= RAIN_SKIP_MM ? item.rainMm : 0);
         const date = new Date(`${item.date}T00:00:00`);
-        const tags = dayTags(item, stepsByDate.get(item.date) ?? []);
+        const tags = dayTags(item, stepsByDate.get(item.date) ?? [], item.date === day.date ? now?.hours ?? [] : []);
         return <View key={item.date} style={s.dayCol}>
           <Text style={s.dayName}>{item.date === day.date ? t('Today') : date.toLocaleDateString(dateLocale(), { weekday: 'short' })}</Text>
           <Text style={s.dayDate}>{date.toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' })}</Text>
-          <View style={s.dayTags}>{tags.map((tag) => <Text key={tag.text} style={[s.tag, tag.warn && s.tagWarn]} numberOfLines={2}>{t(tag.text)}</Text>)}</View>
+          <View style={s.dayTags}>{tags.map((tag) => <Text key={tag.text} style={[s.tag, tag.warn && s.tagWarn]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{t(tag.text)}</Text>)}</View>
           <Icon name={skyIcons[sky.icon]} size={22} color={theme.primary} />
           <Text style={s.dayRain}>{item.rainChance >= 30 ? `${Math.round(item.rainChance)}%` : ' '}</Text>
           <Text style={s.dayHi}>{Math.round(item.tempMax)}°</Text>
@@ -117,7 +117,7 @@ const s = themed(() => StyleSheet.create({
   dayRain: { fontFamily: font.medium, fontSize: type.caption, color: theme.primary },
   dayHi: { fontFamily: font.semibold, fontSize: type.small, color: theme.text },
   dayLo: { fontFamily: font.regular, fontSize: type.caption, color: theme.muted },
-  dayTags: { minHeight: 34, justifyContent: 'center', alignItems: 'center', gap: 3 },
+  dayTags: { height: 40, justifyContent: 'center', alignItems: 'center', gap: 3 },
   tag: { fontFamily: font.semibold, fontSize: 10, color: theme.primary, backgroundColor: theme.primarySoft, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 2, overflow: 'hidden', textAlign: 'center' },
   tagWarn: { color: theme.danger, backgroundColor: theme.dangerSoft },
   source: { textAlign: 'center', fontFamily: font.regular, fontSize: type.caption, color: theme.muted, marginTop: 4 },

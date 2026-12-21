@@ -140,7 +140,7 @@ export default function History() {
   return <Page title="All Diagnoses" tab="history">
     <View style={s.search}>
       <Icon name="search-outline" size={17} color={theme.muted} />
-      <TextInput style={s.searchInput} placeholder={t('Search')} placeholderTextColor={theme.muted} value={query} onChangeText={setQuery} accessibilityLabel="Search diagnoses" />
+      <TextInput style={s.searchInput} placeholder={t('Search')} placeholderTextColor={theme.muted} value={query} onChangeText={setQuery} accessibilityLabel={t('Search diagnoses')} />
       {query ? <Pressable accessibilityLabel="Clear search" onPress={() => setQuery('')} hitSlop={8}><Icon name="close-circle" size={17} color={theme.muted} /></Pressable> : null}
     </View>
     <View style={s.filters}>

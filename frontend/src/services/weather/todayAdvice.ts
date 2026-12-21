@@ -52,14 +52,15 @@ export function todayAdvice(day: WeatherDay, hours: WeatherHour[], tasks: TodayT
  * One or two words per forecast day for the day columns, from that day's weather and its planned care steps
  * (the same rules as the reminders: rain skips watering, humid days mean checking for spots).
  */
-export function dayTags(day: WeatherDay, steps: Pick<TodayTask, 'kind' | 'done'>[]): { text: string; warn?: boolean }[] {
+export function dayTags(day: WeatherDay, steps: (Pick<TodayTask, 'kind' | 'done'> & { time?: number })[], hours: WeatherHour[] = []): { text: string; warn?: boolean }[] {
   const open = steps.filter((step) => !step.done);
   const tags: { text: string; warn?: boolean }[] = [];
   const water = open.some((step) => step.kind === 'water');
-  const treat = open.some((step) => step.kind === 'treat');
+  // Today the hourly forecast at the step's time decides (same rule as the tips); other days use the day's rain.
+  const treat = open.some((step) => step.kind === 'treat' && (step.time !== undefined && rainAt(hours, step.time) !== undefined ? rainAt(hours, step.time)! >= 50 : rainyDay(day) || day.rainChance >= 60));
   if (water && rainyDay(day)) tags.push({ text: 'No watering' });
   else if (water && day.tempMax >= HOT) tags.push({ text: 'Water early', warn: true });
-  if (treat && (rainyDay(day) || day.rainChance >= 60)) tags.push({ text: 'Treat when dry', warn: true });
+  if (treat) tags.push({ text: 'Treat when dry', warn: true });
   if (fungusRisk(day)) tags.push({ text: 'Check spots', warn: true });
   return tags.slice(0, 2);
 }
