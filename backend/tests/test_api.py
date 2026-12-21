@@ -68,17 +68,37 @@ def test_plain_photo_gets_an_answer_or_a_clear_message():
         assert r.json()["label"] in TREATMENTS
 
 
+# What Pl@ntNet would name for each of our crops (stubbed in test_real_leaves, so no key or network is needed).
+PLANTNET_NAME = {"Chilli": ("Chili pepper", "Capsicum annuum"), "Pepper,_bell": ("Bell pepper", "Capsicum annuum"),
+                 "Tomato": ("Tomato", "Solanum lycopersicum"), "Potato": ("Potato", "Solanum tuberosum"),
+                 "Rice": ("Asian rice", "Oryza sativa")}
+
+
 @pytest.mark.skipif(not os.environ.get("TEST_LEAF_DIR"), reason="TEST_LEAF_DIR not set")
-def test_real_leaves():
+def test_real_leaves(monkeypatch):
+    """Real test leaves: never a wrong diagnosis. A retake ("not sure") or "not supported" is allowed, because the
+    answer policy is strict on purpose, but at least half must still get the right answer."""
     root = Path(os.environ["TEST_LEAF_DIR"])
     tried = right = 0
+    wrong = []
     for d in sorted(p for p in root.iterdir() if p.is_dir() and p.name in NAMES):
+        expected = classifier.MODEL_TO_TREATMENT_LABEL[d.name]
+        common, scientific = PLANTNET_NAME[expected.split("___", 1)[0]]
+        monkeypatch.setattr(main, "identify_plant", lambda _, c=common, s=scientific: {
+            "is_leaf": True, "common_name": c, "scientific_name": s, "confidence": "high", "score": 0.9,
+            "source": "plantnet"})
         for f in sorted(d.iterdir())[:3]:
             r = post(f.read_bytes())
             tried += 1
-            if r.status_code == 200 and r.json()["label"] == classifier.MODEL_TO_TREATMENT_LABEL[d.name]:
-                right += 1
-    assert tried and right / tried >= 0.85, f"{right}/{tried}"
+            if r.status_code == 200:
+                if r.json()["label"] == expected:
+                    right += 1
+                else:
+                    wrong.append(f"{d.name}/{f.name} -> {r.json()['label']}")
+            else:
+                assert r.status_code == 422, r.text
+    assert tried and not wrong, wrong
+    assert right / tried >= 0.5, f"{right}/{tried} answered"
 
 
 # --- Leaves of other plants: name only (plant_id.py) ---------------------------
@@ -426,3 +446,100 @@ def test_leaf_chat_keeps_pest_questions():
     assert leaf_topic.classify("Is it safe to eat the leaves?") == "fruit"
     assert leaf_topic.classify("Kenapa daun jadi kuning?") == "on_topic"
     assert chat("x" * 501).status_code == 422
+
+
+# --- Answer policy: never guess (answer_policy.json, retake.py, Pl@ntNet crop check) -----------------
+
+import retake  # noqa: E402
+
+
+def test_answer_policy_file_is_read_and_has_safe_defaults(tmp_path, monkeypatch):
+    p = classifier.answer_policy()
+    assert p["min_confidence"] >= 0.75 and p["require_crop_agreement"] is True
+    custom = tmp_path / "policy.json"
+    custom.write_text(json.dumps({"min_confidence": 0.99, "unknown": 1}))
+    monkeypatch.setattr(classifier, "ANSWER_POLICY_FILE", custom)
+    assert classifier.answer_policy()["min_confidence"] == 0.99 and "unknown" not in classifier.answer_policy()
+    # A stricter threshold turns the clear test leaf (93%) into a retake with tips, not a guess.
+    r = post(LEAF.read_bytes())
+    assert r.status_code == 422 and r.json()["detail"] == classifier.NOT_SURE_MESSAGE
+    assert r.json()["reason"] == "low_confidence" and r.json()["retake_tips"]
+    assert len(r.json()["retake_tip_text"]) == len(r.json()["retake_tips"])
+
+
+def test_crop_model_must_agree(monkeypatch):
+    real = classifier._crop_of
+    monkeypatch.setattr(classifier, "_crop_of", lambda label: "Rice")
+    r = post(LEAF.read_bytes())
+    assert r.status_code == 422 and r.json()["reason"] == "crop_disagrees"
+    assert "show_whole_leaf" in r.json()["retake_tips"]
+    monkeypatch.setattr(classifier, "_crop_of", real)
+
+
+def test_retake_tips_read_the_photo():
+    dark = jpeg((10, 20, 10))
+    assert "too_dark" in retake.photo_tips(dark)
+    assert "too_bright" in retake.photo_tips(jpeg((255, 255, 255)))
+    assert "leaf_too_small" in retake.photo_tips(jpeg((128, 128, 128)))
+    tips = retake.retake_tips(_leaf(3), "plant_mismatch")
+    assert "show_whole_leaf" in tips and len(tips) <= 3
+    assert all(t in retake.TIP_TEXT for t in tips)
+
+
+def _plantnet(monkeypatch, plant):
+    monkeypatch.setattr(main, "identify_plant", lambda _: plant)
+    return post(LEAF.read_bytes())
+
+
+def test_plantnet_agreeing_keeps_the_answer(monkeypatch):
+    r = _plantnet(monkeypatch, {"is_leaf": True, "common_name": "Tomato", "scientific_name": "Solanum lycopersicum", "confidence": "high"})
+    assert r.status_code == 200 and r.json()["label"] == "Tomato___Early_blight"
+    # Pl@ntNet unavailable: a tomato answer still stands.
+    assert _plantnet(monkeypatch, None).status_code == 200
+
+
+def test_plantnet_naming_another_crop_means_retake_never_a_wrong_disease(monkeypatch):
+    r = _plantnet(monkeypatch, {"is_leaf": True, "common_name": "Potato", "scientific_name": "Solanum tuberosum", "confidence": "high"})
+    assert r.status_code == 422 and r.json()["reason"] == "plant_mismatch"
+    assert r.json()["plant_name"] == "potato" and "potato leaf" in r.json()["detail"]
+    assert "label" not in r.json() and "treatment" not in r.json()
+
+
+def test_plantnet_naming_another_plant_gives_its_name_only(monkeypatch):
+    r = _plantnet(monkeypatch, {"is_leaf": True, "common_name": "Mango", "scientific_name": "Mangifera indica", "confidence": "high", "family": "", "score": 0.8})
+    assert r.status_code == 422 and r.json()["plant"]["common_name"] == "Mango"
+    r = _plantnet(monkeypatch, {"is_leaf": False, "common_name": "", "scientific_name": "", "confidence": "low"})
+    assert r.status_code == 422 and r.json()["detail"] == classifier.NOT_A_LEAF_MESSAGE
+
+
+def test_chilli_answers_need_plantnet(monkeypatch):
+    def chilli(_):
+        return {"label": "Chilli___Leaf_Spot", "confidence": 0.9, "model_version": "x", "details": {"top_predictions": []}}
+    monkeypatch.setattr(main, "diagnose_image", chilli)
+    monkeypatch.setattr(main, "identify_plant", lambda _: None)
+    r = post(LEAF.read_bytes())
+    assert r.status_code == 422 and r.json()["reason"] == "plant_mismatch"
+    monkeypatch.setattr(main, "identify_plant", lambda _: {"is_leaf": True, "common_name": "Chili pepper", "scientific_name": "Capsicum annuum", "confidence": "high"})
+    assert post(LEAF.read_bytes()).status_code == 200
+
+
+def test_live_scan_gives_photo_advice_on_the_spot(monkeypatch):
+    def not_sure(_):
+        raise classifier.NotSureError(classifier.NOT_SURE_MESSAGE, [{"label": "Rice___Brown_Spot", "confidence": 0.4}])
+    monkeypatch.setattr(main, "diagnose_image", not_sure)
+    body = live(jpeg((10, 20, 10))).json()
+    assert body["status"] == "not_sure" and "too_dark" in body["retake_tips"]
+    monkeypatch.undo()
+    ok = live(LEAF.read_bytes()).json()
+    assert ok["status"] == "ok" and isinstance(ok["retake_tips"], list)
+
+
+def test_live_scan_never_names_chilli_or_pepper_without_the_full_check(monkeypatch):
+    # Chilli/pepper answers need the Pl@ntNet check, which live frames skip: live asks for the full check instead.
+    def chilli(_):
+        return {"label": "Chilli___Leaf_Spot", "confidence": 0.97, "details": {"top_predictions": []}}
+    monkeypatch.setattr(main, "diagnose_image", chilli)
+    monkeypatch.setattr(classifier, "USE_LEAF_CHECKS", True)
+    body = live(jpeg()).json()
+    assert body["status"] == "not_sure" and body["reason"] == "needs_full_check" and body["can_save"] is True
+    assert "label" not in body and body["top_predictions"] == []

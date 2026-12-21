@@ -59,7 +59,7 @@ GATE_MODEL_FILE = MODELS_DIR / "gate_classifier.tflite"
 GATE_NAMES_FILE = MODELS_DIR / "gate_names.json"
 DECISION_FILE = MODELS_DIR / "decision.json"
 
-MODEL_VERSION = "mobilenetv2-26class-v3"
+MODEL_VERSION = "mobilenetv2-26class-v4-realworld"
 
 # Messages shown to the user when a photo is turned away.
 NOT_A_LEAF_MESSAGE = "This doesn't look like a plant leaf. Please photograph a single leaf."
@@ -87,6 +87,29 @@ INPUT_SIZE = (224, 224)
 #   "unit":         x / 255
 #   "raw":          x unchanged (0..255)
 PREPROCESSING = os.environ.get("MODEL_PREPROCESSING", "mobilenet_v2")
+
+# When the app may give a disease answer at all (answer_policy.json, next to this file, so a new model in
+# models/ does not overwrite it). ANSWER_POLICY_FILE points elsewhere; missing keys fall back to these defaults.
+ANSWER_POLICY_FILE = Path(os.environ.get("ANSWER_POLICY_FILE") or Path(__file__).resolve().parent / "answer_policy.json")
+DEFAULT_POLICY = {
+    "min_confidence": 0.75,
+    "require_crop_agreement": True,
+    "min_crop_confidence": 0.8,
+    "verify_crop_with_plantnet": True,
+    "capsicum_needs_plantnet": True,
+}
+
+
+def answer_policy():
+    """The answer policy: answer_policy.json over DEFAULT_POLICY (read on every call, so edits apply at once)."""
+    policy = dict(DEFAULT_POLICY)
+    try:
+        with open(ANSWER_POLICY_FILE, "r", encoding="utf-8") as file:
+            policy.update({k: v for k, v in json.load(file).items() if k in DEFAULT_POLICY})
+    except (OSError, ValueError):
+        pass
+    return policy
+
 
 # Set LOAD_CROP_MODEL=0 to skip the crop model.
 LOAD_CROP_MODEL = os.environ.get("LOAD_CROP_MODEL", "1") != "0"
@@ -150,9 +173,11 @@ class NotSureError(LowQualityImageError):
     second opinion (the top two side by side) instead of only asking for a new photo.
     """
 
-    def __init__(self, message, top=None):
+    def __init__(self, message, top=None, reason="low_confidence"):
         super().__init__(message)
         self.top = list(top or [])
+        # Why: "low_confidence", "crop_disagrees" (the crop model names another plant) or "plant_mismatch" (Pl@ntNet).
+        self.reason = reason
 
 
 class _TfliteModel:
@@ -343,9 +368,10 @@ def predict_leaf(image_bytes):
         if distance > float(state["openset"]["thresholds"][k]):
             raise UnsupportedLeafError(UNSUPPORTED_LEAF_MESSAGE)
 
-    # 3. Is the model sure enough?
-    min_conf = decision.get("confidence_threshold") if USE_LEAF_CHECKS else None
-    if min_conf is not None and best["confidence"] < float(min_conf):
+    # 3. Is the model sure enough? The stricter of decision.json's threshold and the answer policy.
+    policy = answer_policy() if USE_LEAF_CHECKS else {}
+    min_conf = max(float(decision.get("confidence_threshold") or 0.0), float(policy.get("min_confidence") or 0.0)) if USE_LEAF_CHECKS else None
+    if min_conf is not None and best["confidence"] < min_conf:
         raise NotSureError(NOT_SURE_MESSAGE, top)
 
     details = {"method": "tflite-mobilenetv2", "top_predictions": top}
@@ -361,6 +387,12 @@ def predict_leaf(image_bytes):
             "confidence": round(float(crop_probs[crop_index]), 4),
             "agrees_with_disease_model": crop == _crop_of(best["label"]),
         }
+        # 4. The separate crop model must name the same plant, and be sure of it.
+        if policy.get("require_crop_agreement") and (
+            not details["crop"]["agrees_with_disease_model"]
+            or details["crop"]["confidence"] < float(policy.get("min_crop_confidence") or 0.0)
+        ):
+            raise NotSureError(NOT_SURE_MESSAGE, top, reason="crop_disagrees")
 
     return {
         "label": best["label"],

@@ -24,11 +24,13 @@ from services import (
     UnsupportedLeafError,
     diagnose_image,
 )
-from classifier import NOT_A_LEAF_MESSAGE, NOT_SURE_MESSAGE
+from classifier import NOT_A_LEAF_MESSAGE, NOT_SURE_MESSAGE, UNSUPPORTED_LEAF_MESSAGE
 from plant_id import identify_plant
 from heatmap import heatmap_for
 from severity import severity_for
 from explain import explanation_for
+from retake import TIP_TEXT, photo_tips, retake_tips
+import classifier
 import leaf_topic
 
 load_dotenv()
@@ -166,11 +168,8 @@ async def diagnose_leaf(
         # A leaf, but not of a plant we diagnose: try to at least name it.
         return await unsupported_leaf_response(image_bytes, str(error))
     except NotSureError as error:
-        # Same 422 and message as before; the two best guesses come with it (second opinion).
-        return JSONResponse(
-            status_code=422,
-            content={"detail": str(error), "supported": True, "second_opinion": second_opinion(error.top)},
-        )
+        # Same 422 and message as before; the two best guesses (second opinion) and retake tips come with it.
+        return await not_sure_response(image_bytes, error)
     except LowQualityImageError as error:
         raise HTTPException(
             status_code=422,
@@ -193,6 +192,12 @@ async def diagnose_leaf(
         ) from None
 
     label = diagnosis["label"]
+
+    # 5. Pl@ntNet must not name a different plant (the answer policy). Real-world photos of one crop can look
+    # like another crop to our model; a disease answer for the wrong plant is never given.
+    mismatch = await plant_mismatch(image_bytes, label)
+    if mismatch is not None:
+        return mismatch
 
     treatments = load_treatments()
     treatment = treatments.get(label)
@@ -225,6 +230,82 @@ async def diagnose_leaf(
     
 
 
+async def not_sure_response(image_bytes, error, plant_name=None):
+    tips = await run_in_threadpool(retake_tips, image_bytes, getattr(error, "reason", "low_confidence"))
+    detail = str(error)
+    if plant_name:
+        detail = (f"This looks like a {plant_name} leaf, but the photo isn't clear enough to tell its condition. "
+                  "Please retake it in good light, close to one leaf.")
+    return JSONResponse(
+        status_code=422,
+        content={
+            "detail": detail,
+            "supported": True,
+            "reason": getattr(error, "reason", "low_confidence"),
+            "second_opinion": second_opinion(error.top) if getattr(error, "reason", "") == "low_confidence" else [],
+            "retake_tips": tips,
+            "retake_tip_text": [TIP_TEXT[t] for t in tips],
+            **({"plant_name": plant_name} if plant_name else {}),
+        },
+    )
+
+
+# Our crops by the words Pl@ntNet uses for them. Chilli and bell pepper are both Capsicum, so one group.
+CROP_GROUPS = {
+    "capsicum": re.compile(r"\b(chil+i|chile|cayenne|bell pepper|sweet pepper|pepper|capsicum)\b", re.I),
+    "tomato": re.compile(r"\b(tomato|solanum lycopersicum)\b", re.I),
+    "potato": re.compile(r"\b(potato|solanum tuberosum)\b", re.I),
+    "rice": re.compile(r"\b(rice|paddy|oryza)\b", re.I),
+}
+LABEL_GROUP = {"Chilli": "capsicum", "Pepper,_bell": "capsicum", "Tomato": "tomato", "Potato": "potato", "Rice": "rice"}
+
+
+def plantnet_group(plant):
+    """Our crop group that Pl@ntNet's best answer names, "" for another plant, None if it named nothing."""
+    if not plant or not plant.get("common_name"):
+        return None
+    names = f"{plant['common_name']} {plant.get('scientific_name', '')}"
+    for group, words in CROP_GROUPS.items():
+        if words.search(names):
+            return group
+    return ""
+
+
+async def plant_mismatch(image_bytes, label):
+    """A 422 when Pl@ntNet names a different plant than the disease answer, else None.
+
+    Only with ``verify_crop_with_plantnet`` and a Pl@ntNet key. Without them, chilli and bell pepper answers
+    (``capsicum_needs_plantnet``) are not given, because real tomato, potato and pepper photos were mostly
+    misread as chilli in tests.
+    """
+    policy = classifier.answer_policy() if classifier.USE_LEAF_CHECKS else {}
+    if not policy.get("verify_crop_with_plantnet"):
+        return None
+    group = LABEL_GROUP.get(label.split("___", 1)[0])
+    capsicum_strict = bool(policy.get("capsicum_needs_plantnet")) and group == "capsicum"
+    plant = await run_in_threadpool(identify_plant, image_bytes)
+    if plant is None:  # No key, quota used up or Pl@ntNet failed.
+        if capsicum_strict:
+            return await not_sure_response(image_bytes, NotSureError(NOT_SURE_MESSAGE, [], reason="plant_mismatch"))
+        return None
+    if not plant["is_leaf"]:
+        return JSONResponse(status_code=422, content={"detail": NOT_A_LEAF_MESSAGE, "supported": False})
+    named = plantnet_group(plant)
+    if named is None:
+        return (await not_sure_response(image_bytes, NotSureError(NOT_SURE_MESSAGE, [], reason="plant_mismatch"))
+                if capsicum_strict else None)
+    if named == group:
+        return None
+    if named and named != group:
+        # Pl@ntNet sees another of our crops: name it, ask for a clearer photo, never give the other crop's disease.
+        return await not_sure_response(image_bytes, NotSureError(NOT_SURE_MESSAGE, [], reason="plant_mismatch"),
+                                       plant_name=named if named != "capsicum" else "chilli or pepper")
+    if plant.get("confidence") == "high":
+        # Confidently another plant altogether: name only, like any other unsupported leaf.
+        return await unsupported_leaf_response(image_bytes, UNSUPPORTED_LEAF_MESSAGE, plant)
+    return await not_sure_response(image_bytes, NotSureError(NOT_SURE_MESSAGE, [], reason="plant_mismatch"))
+
+
 def second_opinion_list(diagnosis):
     top = (diagnosis.get("details") or {}).get("top_predictions") or []
     return [
@@ -232,6 +313,16 @@ def second_opinion_list(diagnosis):
         for item in top[:3]
         if isinstance(item, dict) and isinstance(item.get("label"), str)
     ]
+
+
+NEEDS_FULL_CHECK_MESSAGE = "This needs a full check. Hold still and tap Check this leaf."
+
+
+def live_needs_full_check(label):
+    """True when the answer policy only allows this answer after the Pl@ntNet plant check (chilli and pepper)."""
+    policy = classifier.answer_policy() if classifier.USE_LEAF_CHECKS else {}
+    return (bool(policy.get("verify_crop_with_plantnet")) and bool(policy.get("capsicum_needs_plantnet"))
+            and LABEL_GROUP.get(label.split("___", 1)[0]) == "capsicum")
 
 
 @app.post("/diagnose/live")
@@ -248,21 +339,33 @@ async def diagnose_live(
     try:
         diagnosis = await run_in_threadpool(diagnose_image, image_bytes)
     except NotSureError as error:
-        return {"status": "not_sure", "message": str(error), "top_predictions": second_opinion(error.top)}
+        tips = await run_in_threadpool(retake_tips, image_bytes, error.reason)
+        return {"status": "not_sure", "message": str(error), "reason": error.reason,
+                "top_predictions": second_opinion(error.top) if error.reason == "low_confidence" else [], "retake_tips": tips}
     except UnsupportedLeafError as error:
-        return {"status": "unsupported", "message": str(error)}
+        return {"status": "unsupported", "message": str(error), "retake_tips": []}
     except LowQualityImageError as error:
-        return {"status": "not_leaf" if str(error) == NOT_A_LEAF_MESSAGE else "retake", "message": str(error)}
+        not_leaf = str(error) == NOT_A_LEAF_MESSAGE
+        tips = [] if not_leaf else await run_in_threadpool(retake_tips, image_bytes)
+        return {"status": "not_leaf" if not_leaf else "retake", "message": str(error), "retake_tips": tips}
     except DiagnosisUnavailableError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
     except Exception:
         raise HTTPException(status_code=500, detail="The image could not be processed.") from None
+    if live_needs_full_check(diagnosis["label"]):
+        # Chilli and bell pepper answers need the Pl@ntNet plant check (the answer policy), which is too slow and
+        # costly for every frame. Live scan never names them: the full scan behind "Check this leaf" does.
+        return {"status": "not_sure", "reason": "needs_full_check", "can_save": True,
+                "message": NEEDS_FULL_CHECK_MESSAGE, "top_predictions": [],
+                "retake_tips": await run_in_threadpool(photo_tips, image_bytes)}
     return {
         "status": "ok",
         "label": diagnosis["label"],
         "confidence": diagnosis["confidence"],
         "top_predictions": second_opinion_list(diagnosis),
         "message": "",
+        # Live advice even on a good frame: a dark or blurry shot is worth fixing before saving.
+        "retake_tips": await run_in_threadpool(photo_tips, image_bytes),
     }
 
 
@@ -274,7 +377,7 @@ SUPPORTED_CROP_WORDS = re.compile(
 )
 
 
-async def unsupported_leaf_response(image_bytes, fallback_message):
+async def unsupported_leaf_response(image_bytes, fallback_message, plant=None):
     """HTTP 422 for a leaf outside the supported classes.
 
     ``detail`` stays a plain sentence, so older app builds still show it; when
@@ -283,7 +386,8 @@ async def unsupported_leaf_response(image_bytes, fallback_message):
     Only photos the leaf checks already turned away as "not a supported leaf"
     get here; the 26 supported classes and their thresholds are unchanged.
     """
-    plant = await run_in_threadpool(identify_plant, image_bytes)
+    if plant is None:
+        plant = await run_in_threadpool(identify_plant, image_bytes)
 
     if plant is not None and not plant["is_leaf"]:
         return JSONResponse(status_code=422, content={"detail": NOT_A_LEAF_MESSAGE, "supported": False})

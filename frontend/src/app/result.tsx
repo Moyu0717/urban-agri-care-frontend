@@ -278,7 +278,7 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
   const facts: { icon: IconName; label: string; value: string }[] = [
     { icon: cropIcon(diagnosis.crop), label: 'Crop', value: diagnosis.crop },
     ...(stored?.severity && !diagnosis.correction && diagnosis.status !== 'Healthy' ? [{ icon: 'pulse-outline' as IconName, label: 'Severity', value: `${t(severityLabel[stored.severity.level])} · ${Math.round(stored.severity.affectedPercent)}%` }] : []),
-    ...(diagnosis.correction ? [{ icon: 'hardware-chip-outline' as IconName, label: 'Model said', value: stored && stored.crop !== diagnosis.crop ? `${stored.crop} · ${displayCondition(stored.condition)}` : displayCondition(stored?.condition ?? '') }] : diagnosis.confidence !== undefined ? [{ icon: 'analytics-outline' as IconName, label: diagnosis.isMock ? 'Confidence (mock)' : 'Confidence', value: `${Math.round(diagnosis.confidence * 100)}%` }] : []),
+    ...(diagnosis.correction ? [{ icon: 'hardware-chip-outline' as IconName, label: 'Model said', value: stored && stored.crop !== diagnosis.crop ? `${stored.crop} · ${displayCondition(stored.condition)}` : displayCondition(stored?.condition ?? '') }] : diagnosis.confidence !== undefined ? [{ icon: 'analytics-outline' as IconName, label: diagnosis.isMock ? 'Confidence (mock)' : stored?.userChoice ? 'AI confidence' : 'Confidence', value: `${Math.round(diagnosis.confidence * 100)}%` }] : []),
   ];
   const tone = statusColors(diagnosis.status);
   const plans = data.plans.filter((item) => item.diagnosisId === id);
@@ -333,10 +333,12 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
         <Text style={s.heatText}>{t(diagnosis.correction ? 'Red areas are where the AI looked hardest to decide on its own answer (Grad-CAM).' : 'Red areas are where the AI looked hardest to decide (Grad-CAM).')}</Text>
       </View> : null}
       {diagnosis.correction ? <View style={s.fixRow}><Pill label="Corrected by you" tone="neutral" icon="person-outline" /></View> : null}
+      {!diagnosis.correction && stored?.userChoice ? <View style={s.fixRow}><Pill label={L('Picked by you', 'Dipilih oleh anda')} tone="neutral" icon="hand-left-outline" /></View> : null}
+      {!diagnosis.correction && stored?.userChoice ? <Text style={[s.heatText, { flex: 0, marginTop: 8 }]}>{L('The AI was not sure enough to answer this photo, so this is the guess you chose. Tap "Not right?" to change it.', 'AI tidak cukup pasti untuk menjawab gambar ini, jadi ini tekaan yang anda pilih. Ketik "Not right?" untuk mengubahnya.')}</Text> : null}
     </View>
-    {stored && !diagnosis.correction && secondOpinionFor(stored) ? <SecondOpinionCard saved guesses={secondOpinionFor(stored)!} onRetake={() => router.replace('/scan')}
+    {stored && !diagnosis.correction && !stored.userChoice && secondOpinionFor(stored) ? <SecondOpinionCard saved guesses={secondOpinionFor(stored)!} onRetake={() => router.replace('/scan')}
       onPick={viewOnly ? undefined : (label) => { const { condition } = parseLabel(label); const shown = displayCondition(condition); void update((old) => applyCorrection(old, id, { label, condition: shown, status: shown === 'Healthy' ? 'Healthy' : 'Unhealthy', share: false, createdAt: new Date().toISOString() })).then(() => { setMode(null); toast('Result corrected'); }); }} /> : null}
-    {stored && !diagnosis.correction ? <ExplainCard reasons={explainDiagnosis(stored)} colour={tone.main} /> : null}
+    {stored && !diagnosis.correction && !stored.userChoice ? <ExplainCard reasons={explainDiagnosis(stored)} colour={tone.main} /> : null}
     <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/chat', params: { id } })} style={[s.chatBtn, { borderColor: tone.main }]}>
       <View style={[s.optionIcon, { backgroundColor: tone.soft, width: 38, height: 38 }]}><Icon name="chatbubbles-outline" size={19} color={tone.main} /></View>
       <View style={{ flex: 1 }}><Text style={s.chatTitle}>{L('Ask about this leaf', 'Tanya tentang daun ini')}</Text><Text style={s.optionHint}>{L('Leaf chat in English or BM, based on this scan', 'Sembang daun dalam BM atau Inggeris, berdasarkan imbasan ini')}</Text></View>

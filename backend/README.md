@@ -69,3 +69,25 @@ Tests: `python -m pytest tests -q` (set `TEST_LEAF_DIR` to a folder of class sub
   `language`): answers questions about one scan from that scan and its treatments.json record. Questions about fruit, harvest,
   eating or cooking, or about anything other than the leaf, are refused politely (`leaf_topic.py`, without calling the AI
   when the words already make it clear); the AI is told to answer `OFF_TOPIC` for anything else off-topic.
+
+### Never guess: the answer policy (`answer_policy.json`)
+
+A disease answer is only given when all of these pass; otherwise the photo gets a 422 "please retake" with `reason`
+(`low_confidence`, `crop_disagrees` or `plant_mismatch`), `retake_tips` (codes from `retake.py`: too dark, blurry, leaf too
+small…) and, for low confidence, the two best guesses (`second_opinion`):
+
+1. The gate and open-set checks (unchanged): not a leaf → "not a leaf"; another plant's leaf → Pl@ntNet names it.
+2. `min_confidence` (0.75): on held-back PlantVillage-style test photos, 99.8% of answers above it are right and ~14% are asked to retake.
+3. `require_crop_agreement` + `min_crop_confidence` (0.8): the separate crop model must name the same plant.
+4. `verify_crop_with_plantnet`: Pl@ntNet must not name a different plant (another of our crops → retake, naming it;
+   another plant → its name only; not a plant → "not a leaf"). `capsicum_needs_plantnet`: chilli and bell pepper answers are
+   only given when Pl@ntNet confirms the plant, because in tests real tomato, potato and pepper photos were mostly read as chilli.
+
+The policy sits next to `main.py`, not in `models/`, so swapping in a retrained model keeps it. After a new model, re-measure
+with `python tools/calibrate_answer_policy.py <labelled photo folder> [--map map.json]` and edit the numbers (read on every scan).
+
+Measured on 1,098 real-world PlantDoc photos of our tomato, potato and bell pepper classes (`tools/calibrate_answer_policy.py`):
+the current model is right on only ~9% of the real photos it would answer with the old 0.45 threshold, so on real photos
+the policy mostly asks to retake (about 2 in 3) or names the plant. Wrong answers drop from about 1 in 3 photos (old 0.45
+threshold) to about 1 in 11 with the confidence and crop checks, and to about 3 in 1,000 once chilli answers need Pl@ntNet
+(almost all remaining misreads were "chilli"). Better real-world accuracy needs the retrained model.

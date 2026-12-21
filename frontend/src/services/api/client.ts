@@ -12,7 +12,7 @@ export type OtherPlant = {
 };
 
 export class ApiError extends Error {
-  constructor(public code: ApiErrorCode, message: string, public status?: number, public plant?: OtherPlant, public candidates?: Candidate[]) { super(message); }
+  constructor(public code: ApiErrorCode, message: string, public status?: number, public plant?: OtherPlant, public candidates?: Candidate[], public tips?: RetakeTip[]) { super(message); }
 }
 
 const isCandidate = (value: unknown): value is Candidate => !!value && typeof value === 'object'
@@ -21,6 +21,18 @@ const isCandidate = (value: unknown): value is Candidate => !!value && typeof va
 /** A list of { label, confidence } guesses (best first); anything malformed is left out. */
 export function adaptCandidates(value: unknown, max = 3): Candidate[] {
   return (Array.isArray(value) ? value : []).filter(isCandidate).slice(0, max).map((c) => ({ label: c.label.trim(), confidence: c.confidence }));
+}
+
+/** What to change in the next photo, when the backend asks for a retake instead of guessing (backend/retake.py). */
+export const retakeTipCodes = ['too_dark', 'too_bright', 'blurry', 'leaf_too_small', 'one_leaf_plain_background', 'show_whole_leaf', 'closest_spots'] as const;
+export type RetakeTip = typeof retakeTipCodes[number];
+/** The known tip codes in a `retake_tips` list, in order. */
+export const adaptTips = (tips: unknown): RetakeTip[] => (Array.isArray(tips) ? tips : []).filter((tip): tip is RetakeTip => retakeTipCodes.includes(tip as RetakeTip));
+export function errorTips(raw: string): RetakeTip[] | undefined {
+  try {
+    const list = adaptTips((JSON.parse(raw) as { retake_tips?: unknown }).retake_tips);
+    return list.length ? list : undefined;
+  } catch { return undefined; }
 }
 
 /** The model's two best guesses the backend adds to a 422 when it was not sure (second opinion). */
@@ -62,10 +74,10 @@ export function errorDetail(raw: string): string | undefined {
 }
 
 /** Maps a failed backend status to an error code. 400/413/415/422 are about the uploaded image. */
-export function errorForStatus(status: number, detail?: string, plant?: OtherPlant, candidates?: Candidate[]): ApiError {
+export function errorForStatus(status: number, detail?: string, plant?: OtherPlant, candidates?: Candidate[], tips?: RetakeTip[]): ApiError {
   // Messages stay short: the backend's long ones are shortened, and server faults get one plain line (details go to the log).
   if (status === 404) return new ApiError('missing', detail ? shortDetail(detail) : 'Not found.', 404);
-  if ([400, 413, 415, 422].includes(status)) return new ApiError('image', detail ? shortDetail(detail) : 'Could not check this photo. Try again.', status, status === 422 ? plant : undefined, status === 422 ? candidates : undefined);
+  if ([400, 413, 415, 422].includes(status)) return new ApiError('image', detail ? shortDetail(detail) : 'Could not check this photo. Try again.', status, status === 422 ? plant : undefined, status === 422 ? candidates : undefined, status === 422 ? tips : undefined);
   if (status === 503) return new ApiError('unavailable', 'Server busy. Try again soon.', 503);
   return new ApiError(status >= 500 ? 'server' : 'http', 'Server error. Try again.', status);
 }
@@ -103,11 +115,15 @@ export async function requestJson(path: string, init: RequestInit = {}, signal?:
   try {
     const response = await fetch(`${apiBaseUrl}${path}`, { ...init, signal: controller.signal });
     const raw = await response.text();
-    if (!response.ok) throw errorForStatus(response.status, errorDetail(raw), errorPlant(raw), errorCandidates(raw));
+    if (!response.ok) throw errorForStatus(response.status, errorDetail(raw), errorPlant(raw), errorCandidates(raw), errorTips(raw));
     try { return JSON.parse(raw); } catch { throw new ApiError('non-json', 'Server error. Try again.'); }
   } catch (error) {
-    // The user already sees a message for these, so no red error box in Expo Go; the details stay in the Metro log.
-    console.log('[api] request failed:', `${apiBaseUrl}${path}`, error instanceof Error ? error.message : error);
+    // A photo the backend turned away (not a leaf, another plant…) is an answer, not a failure: don't log it as an error.
+    // A request the app cancelled itself (live scan's next frame, leaving a screen) is not a failure: stay quiet.
+    // Everything else is already shown on screen as a short message, so it only goes to the Metro log (no red box in Expo Go).
+    const cancelled = !timedOut && (signal?.aborted || controller.signal.aborted);
+    const quiet = cancelled || (error instanceof ApiError && error.code === 'image');
+    if (!quiet) console.log('[api] request failed:', `${apiBaseUrl}${path}`, error instanceof Error ? error.message : error);
     if (error instanceof ApiError) throw error;
     if (timedOut) throw new ApiError('timeout', 'Server is slow. Try again.');
     if (signal?.aborted) throw new ApiError('cancelled', 'Cancelled.');

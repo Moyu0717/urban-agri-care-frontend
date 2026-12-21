@@ -5,7 +5,7 @@ import { Banner, Button, Card, Icon, Page, Pill, goBack, type IconName } from '.
 import { font, shadow, theme, type, themed } from '../theme';
 import PersistedPhoto from '../components/PersistedPhoto';
 import PlantGrowthLoader from '../components/PlantGrowthLoader';
-import { ApiError, apiMode, type OtherPlant } from '../services/api/client';
+import { ApiError, apiMode, type OtherPlant, type RetakeTip } from '../services/api/client';
 import { diagnosePhoto, toDiagnosis } from '../services/api/diagnose';
 import { uid } from '../services/plants/resolve';
 import { choosePhoto } from '../services/storage/photos';
@@ -14,8 +14,9 @@ import type { Candidate, Diagnosis } from '../types/models';
 import { useThemeVersion } from '../useThemeVersion';
 import { t } from '../i18n';
 import { apiMessage } from '../services/api/messages';
-import { SecondOpinionCard } from '../components/InsightCards';
+import { RetakeCard, SecondOpinionCard } from '../components/InsightCards';
 import { L } from '../services/insight/text';
+import { chosenDiagnosis } from '../services/insight/secondOpinion';
 
 /** Three steps to a photo the model can read, in the order you do them. */
 const tips: { icon: IconName; label: string; hint: string }[] = [
@@ -37,6 +38,9 @@ function LiveScan() {
   const [error, setError] = useState('');
   const [otherPlant, setOtherPlant] = useState<OtherPlant | null>(null);
   const [guesses, setGuesses] = useState<[Candidate, Candidate] | null>(null);
+  const [retakeTips, setRetakeTips] = useState<RetakeTip[]>([]);
+  // Where the photo came from: a gallery photo can't be retaken, so it gets no camera tips.
+  const [source, setSource] = useState<'camera' | 'library'>('camera');
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
 
@@ -44,7 +48,7 @@ function LiveScan() {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
-    setError(''); setOtherPlant(null); setGuesses(null); setRunning(true);
+    setError(''); setOtherPlant(null); setGuesses(null); setRetakeTips([]); setRunning(true);
     try {
       const result = await diagnosePhoto(uri, controller.signal);
       const { diagnosis, guidance } = toDiagnosis(result, uid('scan'), uri);
@@ -55,6 +59,7 @@ function LiveScan() {
       setRunning(false);
       // A leaf of a plant we don't diagnose: show its name only. Nothing is saved.
       if (cause instanceof ApiError && cause.plant) { setOtherPlant(cause.plant); return; }
+      if (cause instanceof ApiError && cause.tips) setRetakeTips(cause.tips);
       // Not sure between two answers: show both side by side and which photo to take next (second opinion).
       if (cause instanceof ApiError && cause.candidates && cause.candidates.length >= 2) { setGuesses([cause.candidates[0], cause.candidates[1]]); return; }
       // Backend and network answers already show as a message; only an unexpected fault is a red error.
@@ -64,14 +69,24 @@ function LiveScan() {
   }, [update]);
 
   const pick = async (source: 'camera' | 'library') => {
-    setError(''); setOtherPlant(null); setGuesses(null);
+    setError(''); setOtherPlant(null); setGuesses(null); setRetakeTips([]);
     try {
       const uri = await choosePhoto(source);
       if (!uri) return;
-      setPhoto(uri);
+      setPhoto(uri); setSource(source);
       void analyse(uri);
     } catch (cause) { setError(cause instanceof Error ? apiMessage(cause.message) : String(cause)); }
   };
+  // The user knows which guess is right: save it as their choice and open the result.
+  const choose = async (index: 0 | 1) => {
+    if (!guesses || !photo) return;
+    try {
+      const diagnosis = chosenDiagnosis(guesses, index, uid('scan'), photo);
+      await update((data) => ({ ...data, diagnoses: [...data.diagnoses, diagnosis] }));
+      router.replace({ pathname: '/result', params: { id: diagnosis.id } });
+    } catch (cause) { console.error('[scan] save choice failed:', cause); setError('Could not save your choice. Please retry.'); }
+  };
+  const fromGallery = source === 'library';
   const cancel = () => { request.current?.abort(); setRunning(false); goBack(); };
 
   return <Page title={running ? 'Analyzing Leaf' : 'Scan Leaf'} back>
@@ -79,7 +94,8 @@ function LiveScan() {
     {running ? <PlantGrowthLoader active stepMs={420} /> : null}
     {error ? <Banner tone="error" text={error} /> : null}
     {otherPlant && !running ? <OtherPlantCard plant={otherPlant} /> : null}
-    {guesses && !running ? <SecondOpinionCard saved={false} guesses={guesses} onRetake={() => void pick('camera')} /> : null}
+    {guesses && !running ? <SecondOpinionCard saved={false} guesses={guesses} fromGallery={fromGallery} onPick={(_label, index) => void choose(index)} onRetake={() => void pick(fromGallery ? 'library' : 'camera')} /> : null}
+    {retakeTips.length && !running && !otherPlant && !fromGallery ? <RetakeCard tips={retakeTips} /> : null}
     {!photo && !running ? <View style={s.tips}>{tips.map((tip, i) => <View key={tip.label} style={s.tip}>
       <View style={s.tipNum}><Text style={s.tipNumText}>{i + 1}</Text></View>
       <View style={s.tipIcon}><Icon name={tip.icon} size={22} /></View>

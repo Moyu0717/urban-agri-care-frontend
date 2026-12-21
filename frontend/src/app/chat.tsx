@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
-import { Banner, Icon, Page } from '../components/Ui';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Banner, Icon, RoundButton, goBack, goHome } from '../components/Ui';
+import { useKeyboardHeight } from '../components/Motion';
 import GuidanceMarkdown from '../components/GuidanceMarkdown';
 import { font, lineHeight, shadow, statusColors, theme, type, themed } from '../theme';
 import { useLocalStore } from '../services/storage/LocalStore';
@@ -23,14 +25,28 @@ export default function LeafChat() {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const request = useRef<AbortController | null>(null);
+  const list = useRef<ScrollViewInstance | null>(null);
+  const keyboard = useKeyboardHeight();
+  const insets = useSafeAreaInsets();
   useEffect(() => () => request.current?.abort(), []);
-  if (!diagnosis) return <Page title="Leaf chat" back><Banner tone="error" text={L('Scan not found.', 'Imbasan tidak dijumpai.')} /></Page>;
+  // New message or keyboard opened: keep the latest message in view.
+  useEffect(() => { const timer = setTimeout(() => list.current?.scrollToEnd({ animated: true }), 60); return () => clearTimeout(timer); }, [messages.length, sending, keyboard]);
+
+  const header = <View style={s.top}>
+    <RoundButton icon="chevron-back" label="Back" onPress={goBack} />
+    <View style={s.topMid}><Text style={s.topTitle}>{L('Leaf chat', 'Sembang daun')}</Text>{diagnosis ? <Text style={s.topSub} numberOfLines={1}>{conditionName(diagnosis.label)}</Text> : null}</View>
+    <RoundButton icon="home-outline" label="Home" onPress={goHome} />
+  </View>;
+  if (!diagnosis) return <SafeAreaView style={s.safe}>{header}<View style={{ padding: 16 }}><Banner tone="error" text={L('Scan not found.', 'Imbasan tidak dijumpai.')} /></View></SafeAreaView>;
+
   const severity = diagnosis.correction ? undefined : stored?.severity;
   const guidance = [
     localQuick({ label: diagnosis.label, severity })?.markdown,
     ...data.guidance.filter((g) => g.diagnosisId === diagnosis.id).map((g) => g.markdown),
   ].filter(Boolean).join('\n\n');
   const tone = statusColors(diagnosis.status);
+  const asked = new Set(messages.filter((m) => m.role === 'user').map((m) => m.content));
+  const suggestions = suggestedQuestions().filter((q) => !asked.has(q));
 
   const send = async (question: string) => {
     const q = question.trim();
@@ -44,42 +60,68 @@ export default function LeafChat() {
     } catch { /* left the screen */ } finally { if (!controller.signal.aborted) setSending(false); }
   };
 
-  // The input is pinned to the bottom (it rises with the keyboard), like any chat app.
-  return <Page title="Leaf chat" back footer={
-    <View style={s.inputRow}>
-      <TextInput value={text} onChangeText={setText} placeholder={L('Ask about this leaf…', 'Tanya tentang daun ini…')} placeholderTextColor={theme.muted} style={s.input} maxLength={500} multiline onSubmitEditing={() => void send(text)} />
-      <Pressable accessibilityRole="button" accessibilityLabel={L('Send', 'Hantar')} disabled={!text.trim() || sending} onPress={() => void send(text)} style={[s.send, (!text.trim() || sending) && { opacity: 0.4 }]}><Icon name="send" size={18} color="#fff" /></Pressable>
+  const welcome = L(
+    `Hi! This scan shows **${conditionName(diagnosis.label)}**. Ask me anything about this leaf.`,
+    `Hai! Imbasan ini menunjukkan **${conditionName(diagnosis.label)}**. Tanya apa sahaja tentang daun ini.`);
+
+  // The keyboard covers the bottom of the screen: lift the typing bar to sit just above it.
+  const lift = keyboard > 0 ? Math.max(0, keyboard - (Platform.OS === 'ios' ? insets.bottom : 0)) : 0;
+  return <SafeAreaView style={s.safe} edges={['top', 'left', 'right', 'bottom']}>
+    {header}
+    <ScrollView ref={list} style={{ flex: 1 }} contentContainerStyle={s.list} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
+      <Bot tone={tone.main}><GuidanceMarkdown markdown={welcome} /></Bot>
+      {messages.map((m, i) => m.role === 'user'
+        ? <View key={i} style={[s.bubble, s.mine]}><Text style={s.mineText}>{m.content}</Text></View>
+        : <Bot key={i} tone={m.offTopic ? theme.muted : tone.main} soft={m.offTopic}>
+          {m.offTopic ? <Text style={s.refusedTag}>{L('Only questions about this leaf', 'Hanya soalan tentang daun ini')}</Text> : null}
+          <GuidanceMarkdown markdown={m.content} />
+          {m.offline ? <Text style={s.tag}>{L('Offline answer from the care guidance', 'Jawapan luar talian daripada panduan rawatan')}</Text> : null}
+        </Bot>)}
+      {sending ? <Bot tone={tone.main}><View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}><ActivityIndicator color={tone.main} /><Text style={s.tag}>{L('Thinking…', 'Sedang berfikir…')}</Text></View></Bot> : null}
+    </ScrollView>
+    <View style={[s.composer, { marginBottom: lift }]}>
+      {suggestions.length && !sending ? <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={s.chips}>
+        {suggestions.map((q) => <Pressable key={q} accessibilityRole="button" onPress={() => void send(q)} style={[s.chip, { borderColor: tone.main }]}><Text style={[s.chipText, { color: tone.main }]}>{q}</Text></Pressable>)}
+      </ScrollView> : null}
+      <View style={s.inputRow}>
+        <TextInput value={text} onChangeText={setText} placeholder={L('Ask about this leaf…', 'Tanya tentang daun ini…')} placeholderTextColor={theme.muted}
+          style={s.input} maxLength={500} returnKeyType="send" submitBehavior="submit" onSubmitEditing={() => void send(text)} />
+        <Pressable accessibilityRole="button" accessibilityLabel={L('Send', 'Hantar')} disabled={!text.trim() || sending} onPress={() => void send(text)} style={[s.send, { backgroundColor: tone.main }, (!text.trim() || sending) && { opacity: 0.4 }]}><Icon name="arrow-up" size={20} color="#fff" /></Pressable>
+      </View>
     </View>
-  }>
-    <View style={[s.scan, { backgroundColor: tone.soft }]}>
-      <Icon name="leaf" size={18} color={tone.main} />
-      <View style={{ flex: 1 }}><Text style={s.scanName}>{conditionName(diagnosis.label)}</Text>
-        <Text style={s.scanSub}>{L('Questions about this leaf only.', 'Soalan tentang daun ini sahaja.')}</Text></View>
-    </View>
-    {messages.map((m, i) => <View key={i} style={[s.bubble, m.role === 'user' ? s.mine : s.theirs, m.offTopic && s.refused]}>
-      {m.role === 'assistant' ? <GuidanceMarkdown markdown={m.content} /> : <Text style={s.mineText}>{m.content}</Text>}
-      {m.offline ? <Text style={s.tag}>{L('Offline answer from the care guidance', 'Jawapan luar talian daripada panduan rawatan')}</Text> : null}
-    </View>)}
-    {sending ? <View style={[s.bubble, s.theirs, { flexDirection: 'row', gap: 8, alignItems: 'center' }]}><ActivityIndicator color={theme.primary} /><Text style={s.tag}>{L('Thinking…', 'Sedang berfikir…')}</Text></View> : null}
-    {!messages.length ? <View style={s.chips}>{suggestedQuestions().map((q) => <Pressable key={q} accessibilityRole="button" onPress={() => void send(q)} style={s.chip}><Text style={s.chipText}>{q}</Text></Pressable>)}</View> : null}
-  </Page>;
+  </SafeAreaView>;
+}
+
+/** An answer bubble with the leaf helper's avatar. */
+function Bot({ children, tone, soft = false }: { children: React.ReactNode; tone: string; soft?: boolean }) {
+  return <View style={s.botRow}>
+    <View style={[s.avatar, { backgroundColor: tone }]}><Icon name="leaf" size={15} color="#fff" /></View>
+    <View style={[s.bubble, s.theirs, soft && s.refused]}>{children}</View>
+  </View>;
 }
 
 const s = themed(() => StyleSheet.create({
-  scan: { flexDirection: 'row', gap: 10, borderRadius: 16, padding: 12, marginBottom: 14 },
-  scanName: { fontFamily: font.bold, fontSize: type.body, color: theme.text },
-  scanSub: { fontFamily: font.regular, fontSize: type.caption, color: theme.muted, marginTop: 2, lineHeight: lineHeight(type.caption) },
-  bubble: { borderRadius: 18, padding: 12, marginBottom: 10, maxWidth: '92%' },
-  mine: { alignSelf: 'flex-end', backgroundColor: theme.primary },
-  // Answers take the full bubble width: step lists inside would otherwise shrink to a narrow column.
-  theirs: { alignSelf: 'flex-start', width: '92%', backgroundColor: theme.surface, ...shadow },
-  refused: { borderWidth: 1, borderColor: theme.border },
+  safe: { flex: 1, backgroundColor: theme.background },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: 1, borderColor: theme.border },
+  topMid: { flex: 1, alignItems: 'center' },
+  topTitle: { fontFamily: font.bold, fontSize: type.body, color: theme.text },
+  topSub: { fontFamily: font.regular, fontSize: type.caption, color: theme.muted },
+  list: { padding: 16, paddingBottom: 8 },
+  // Answers use the full row width: step lists inside would otherwise shrink to a narrow column.
+  botRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginBottom: 12, width: '92%' },
+  avatar: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  bubble: { borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
+  mine: { alignSelf: 'flex-end', backgroundColor: theme.primary, borderBottomRightRadius: 6, marginBottom: 12, maxWidth: '85%' },
+  theirs: { flex: 1, backgroundColor: theme.surface, borderBottomLeftRadius: 6, ...shadow },
+  refused: { backgroundColor: theme.surfaceAlt },
+  refusedTag: { fontFamily: font.semibold, fontSize: type.caption, color: theme.muted, marginBottom: 2 },
   mineText: { fontFamily: font.regular, fontSize: type.body, color: '#fff', lineHeight: lineHeight(type.body) },
   tag: { fontFamily: font.regular, fontSize: type.caption, color: theme.muted, marginTop: 4 },
-  chips: { gap: 8, marginBottom: 12 },
-  chip: { alignSelf: 'flex-start', borderWidth: 1, borderColor: theme.primary, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
-  chipText: { fontFamily: font.semibold, fontSize: type.small, color: theme.primary },
-  inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
-  input: { flex: 1, minHeight: 44, maxHeight: 120, borderRadius: 16, backgroundColor: theme.surface, paddingHorizontal: 14, paddingVertical: 10, fontFamily: font.regular, fontSize: type.body, color: theme.text, ...shadow },
-  send: { width: 44, height: 44, borderRadius: 22, backgroundColor: theme.primary, alignItems: 'center', justifyContent: 'center' },
+  composer: { borderTopWidth: 1, borderColor: theme.border, backgroundColor: theme.background, paddingTop: 8, paddingBottom: 8 },
+  chips: { gap: 8, paddingHorizontal: 16, paddingBottom: 8 },
+  chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
+  chipText: { fontFamily: font.semibold, fontSize: type.small },
+  inputRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16 },
+  input: { flex: 1, height: 46, borderRadius: 23, backgroundColor: theme.surface, paddingHorizontal: 16, fontFamily: font.regular, fontSize: type.body, color: theme.text, borderWidth: 1, borderColor: theme.border },
+  send: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
 }));

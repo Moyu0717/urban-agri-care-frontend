@@ -16,6 +16,7 @@ test('diagnose answer keeps the top guesses and the explanation facts', async ()
   const { diagnosis } = toDiagnosis(r, 's1', 'file:///a.jpg');
   assert.equal(diagnosis.alternatives?.[0].label, 'Tomato___Target_Spot');
   assert.equal(adaptLive({ status: 'ok', label: 'Rice___Brown_Spot', confidence: 0.8, top_predictions: [] }).label, 'Rice___Brown_Spot');
+  assert.deepEqual(adaptLive({ status: 'retake', retake_tips: ['blurry', 'x', 'too_dark'] }).tips, ['blurry', 'too_dark']);
   assert.equal(adaptLive({ status: 'not_sure', top_predictions: [{ label: 'a___b', confidence: 0.4 }, { label: 'a___c', confidence: 0.3 }] }).candidates.length, 2);
   assert.throws(() => adaptLive({ status: 'weird' }));
 });
@@ -102,4 +103,46 @@ test('leaf chat refuses fruit questions politely and answers offline from the ca
   setLangForTest('en');
   const guidance = '## Quick fixes\n- Remove infected lower leaves and bin them.\n- Water at the base in the morning.';
   assert.match(offlineAnswer('How should I water it?', guidance), /Water at the base/);
+});
+
+test('a retake answer carries tips on what to change', async () => {
+  const { errorTips, errorForStatus } = await import('../src/services/api/client');
+  const raw = JSON.stringify({ detail: 'not sure', retake_tips: ['too_dark', 'nonsense', 'show_whole_leaf'] });
+  assert.deepEqual(errorTips(raw), ['too_dark', 'show_whole_leaf']);
+  assert.deepEqual(errorForStatus(422, 'x', undefined, undefined, errorTips(raw)).tips, ['too_dark', 'show_whole_leaf']);
+  assert.equal(errorTips('{"detail":"x"}'), undefined);
+});
+
+test('second opinion: honest wording and the user can save either guess as their choice', async () => {
+  const { secondOpinionIntro, chosenDiagnosis } = await import('../src/services/insight/secondOpinion');
+  const far: [{ label: string; confidence: number }, { label: string; confidence: number }] = [{ label: 'Potato___Late_blight', confidence: 0.74 }, { label: 'Potato___healthy', confidence: 0.03 }];
+  const close: typeof far = [{ label: 'Tomato___Early_blight', confidence: 0.45 }, { label: 'Tomato___Target_Spot', confidence: 0.4 }];
+  assert.match(secondOpinionIntro(far, false), /Best guess 74%, below the 75%/);
+  assert.doesNotMatch(secondOpinionIntro(far, false), /torn|decide between/);
+  assert.match(secondOpinionIntro(close, false), /Torn between two/);
+  const best = chosenDiagnosis(far, 0, 'scan-1', 'file://leaf.jpg', '2026-12-21T00:00:00.000Z');
+  assert.equal(best.label, 'Potato___Late_blight');
+  assert.equal(best.status, 'Unhealthy');
+  assert.equal(best.userChoice, true);
+  assert.equal(best.alternatives?.[0].label, 'Potato___healthy');
+  const runnerUp = chosenDiagnosis(far, 1, 'scan-2', 'file://leaf.jpg');
+  assert.equal(runnerUp.label, 'Potato___healthy');
+  assert.equal(runnerUp.status, 'Healthy');
+  assert.equal(runnerUp.crop, 'Potato');
+});
+
+test('live scan: never blank, names a disease only when steady, and never names a frame that needs the full check', async () => {
+  const { liveView, STEADY_FRAMES } = await import('../src/services/insight/live');
+  const base = { steady: 1, offFrames: 0, waitingMs: 0, cameraReady: true };
+  const okFrame = { status: 'ok' as const, label: 'Chilli___healthy', confidence: 0.9, candidates: [], message: '', tips: [] };
+  assert.ok(liveView({ ...base, result: null, cameraReady: false }).title);
+  assert.match(liveView({ ...base, result: null, waitingMs: 6000 }).body ?? '', /wake up/);
+  assert.equal(liveView({ ...base, result: okFrame }).showAnswer, false);
+  assert.equal(liveView({ ...base, result: okFrame, steady: STEADY_FRAMES }).showAnswer, true);
+  const check = { status: 'not_sure' as const, reason: 'needs_full_check', canSave: true, candidates: [], message: '', tips: [] };
+  const v = liveView({ ...base, result: check, steady: STEADY_FRAMES });
+  assert.equal(v.showAnswer, false); assert.equal(v.canSave, true);
+  const notLeaf = { status: 'not_leaf' as const, candidates: [], message: '', tips: [] };
+  assert.equal(liveView({ ...base, result: notLeaf, offFrames: 3 }).screenHint, true);
+  assert.match(liveView({ ...base, result: null, error: 'No connection to the AI server.' }).title, /No connection/);
 });

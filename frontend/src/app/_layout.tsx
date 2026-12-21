@@ -11,6 +11,7 @@ import { LocalStoreProvider, useLocalStore } from '../services/storage/LocalStor
 import { useWelcomeSeen } from '../services/onboarding/welcome';
 import { font, isDark, theme } from '../theme';
 import { useThemeVersion } from '../useThemeVersion';
+import AppSplash, { useMinimumTime } from '../components/AppSplash';
 
 const tabScreens = ['index', 'schedule', 'plants', 'history', 'welcome'];
 
@@ -21,7 +22,8 @@ const tabScreens = ['index', 'schedule', 'plants', 'history', 'welcome'];
 function Screens() {
   const { ready } = useLocalStore();
   const welcomeSeen = useWelcomeSeen();
-  if (!ready || welcomeSeen === null) return null;
+  const shown = useMinimumTime(1200);
+  if (!ready || welcomeSeen === null || !shown) return <AppSplash />;
   return <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right', contentStyle: { backgroundColor: theme.background } }}>{tabScreens.map((name) => <Stack.Screen key={name} name={name} options={{ animation: 'none' }} />)}</Stack>;
 }
 
@@ -38,6 +40,6 @@ export default function Layout() {
   const base = isDark ? DarkTheme : DefaultTheme;
   const navTheme = { ...base, colors: { ...base.colors, background: theme.background, card: theme.background } };
   return <View style={{ flex: 1, backgroundColor: theme.background }}>
-    {!loaded && !failed ? null : <ThemeProvider value={navTheme}><LocalStoreProvider><ToastProvider><StatusBar style={isDark ? 'light' : 'dark'} /><Screens /></ToastProvider></LocalStoreProvider></ThemeProvider>}
+    {!loaded && !failed ? <AppSplash /> : <ThemeProvider value={navTheme}><LocalStoreProvider><ToastProvider><StatusBar style={isDark ? 'light' : 'dark'} /><Screens /></ToastProvider></LocalStoreProvider></ThemeProvider>}
   </View>;
 }

@@ -24,3 +24,24 @@ export function nextPhotoTip(a: string, b: string): string {
   if (virus.test(a) !== virus.test(b) || (virus.test(a) && virus.test(b))) return L('Step back a little and photograph the top of one whole leaf, so its colour pattern and curling show.', 'Undur sedikit dan ambil gambar bahagian atas satu daun penuh, supaya corak warna dan keritingnya kelihatan.');
   return L('Get close to one spot in daylight (no flash), so its rings, edges and colour are sharp.', 'Dekatkan kamera pada satu bintik dalam cahaya siang (tanpa denyar), supaya gelang, tepi dan warnanya jelas.');
 }
+
+/** Two guesses are "close" when the runner-up is within this many points of the best guess. */
+export const CLOSE_GAP = 0.25;
+
+/** Honest wording for why the AI held back: torn between two close answers, or simply below its confidence bar. */
+export function secondOpinionIntro(guesses: [Candidate, Candidate], saved: boolean): string {
+  const [best, next] = guesses;
+  const pct = (c: number) => `${Math.round(c * 100)}%`;
+  const bar = pct(SECOND_OPINION_BELOW);
+  if (saved) return L('Not fully sure. Two best guesses:', 'Kurang pasti. Dua tekaan terbaik:');
+  if (best.confidence - next.confidence < CLOSE_GAP) return L(`Torn between two (${pct(best.confidence)} vs ${pct(next.confidence)}). Tap the right one to save it.`, `Ragu antara dua (${pct(best.confidence)} lawan ${pct(next.confidence)}). Ketik yang betul untuk simpan.`);
+  return L(`Best guess ${pct(best.confidence)}, below the ${bar} needed. Tap the right one to save it.`, `Tekaan terbaik ${pct(best.confidence)}, bawah ${bar} yang perlu. Ketik yang betul untuk simpan.`);
+}
+
+/** A diagnosis the user picked from the second-opinion guesses (status from the label, marked as their choice). */
+export function chosenDiagnosis(guesses: [Candidate, Candidate], index: 0 | 1, id: string, photoUri: string, createdAt = new Date().toISOString()): Diagnosis {
+  const picked = guesses[index];
+  const other = guesses[1 - index];
+  const { crop, condition } = parseLabel(picked.label);
+  return { id, label: picked.label, crop, condition, status: isHealthyLabel(picked.label) ? 'Healthy' : 'Unhealthy', confidence: picked.confidence, createdAt, isMock: false, photoUri, alternatives: [other], userChoice: true };
+}

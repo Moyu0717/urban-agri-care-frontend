@@ -40,6 +40,15 @@
           "cameraPermission": "Urban Agri-Care uses the camera to check your plant's leaves, including the live scan.",
           "recordAudioAndroid": false
         }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-leaf.png",
+          "imageWidth": 160,
+          "resizeMode": "contain",
+          "backgroundColor": "#2F4B32"
+        }
       ]
     ]
   }

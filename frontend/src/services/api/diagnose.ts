@@ -1,6 +1,6 @@
 import { isHealthyLabel, parseLabel } from '../../data/labels';
 import type { Candidate, Diagnosis, DiagnosisStatus, Explanation, Guidance, Severity } from '../../types/models';
-import { ApiError, adaptCandidates, requestJson } from './client';
+import { ApiError, adaptCandidates, adaptTips, requestJson, type RetakeTip } from './client';
 import { buildMultipartFile } from './multipart';
 import { readPhotoAsJpeg } from './nativePhoto';
 import { quickGuidance, treatmentMarkdown } from './guidance';
@@ -117,7 +117,7 @@ async function uploadPhoto(path: string, uri: string, signal: AbortSignal | unde
 
 /** What the live camera shows: a quick answer, or why there is none (not a leaf, not sure…). */
 export type LiveStatus = 'ok' | 'not_sure' | 'unsupported' | 'not_leaf' | 'retake';
-export type LiveResult = { status: LiveStatus; label?: string; confidence?: number; candidates: Candidate[]; message: string };
+export type LiveResult = { status: LiveStatus; label?: string; confidence?: number; candidates: Candidate[]; message: string; /** Photo advice for this frame (too dark, blurry…), most useful first. */ tips: RetakeTip[]; /** Why the backend held back (e.g. needs_full_check). */ reason?: string; /** The full scan may still answer this frame (chilli/pepper need the plant check). */ canSave?: boolean };
 
 /** POST /diagnose/live → { status, label?, confidence?, top_predictions?, message }. */
 export function adaptLive(value: unknown): LiveResult {
@@ -128,12 +128,14 @@ export function adaptLive(value: unknown): LiveResult {
   if (!status) throw new ApiError('format', 'Live response has no known status.');
   const candidates = adaptCandidates(data.top_predictions);
   const message = typeof data.message === 'string' ? data.message : '';
-  if (status !== 'ok') return { status, candidates, message };
+  const tips = adaptTips(data.retake_tips);
+  const reason = typeof data.reason === 'string' ? data.reason : undefined;
+  if (status !== 'ok') return { status, candidates, message, tips, ...(reason ? { reason } : {}), ...(data.can_save === true ? { canSave: true } : {}) };
   if (typeof data.label !== 'string' || !data.label.trim() || typeof data.confidence !== 'number' || data.confidence < 0 || data.confidence > 1) throw new ApiError('format', 'Live response has no label.');
-  return { status, label: data.label.trim(), confidence: data.confidence, candidates, message };
+  return { status, label: data.label.trim(), confidence: data.confidence, candidates, message, tips };
 }
 
 /** One live camera frame. Short timeout: a slow frame is simply skipped. */
-export async function diagnoseLive(uri: string, signal?: AbortSignal): Promise<LiveResult> {
-  return adaptLive(await uploadPhoto('/diagnose/live', uri, signal, 8000));
+export async function diagnoseLive(uri: string, signal?: AbortSignal, timeout = 8000): Promise<LiveResult> {
+  return adaptLive(await uploadPhoto('/diagnose/live', uri, signal, timeout));
 }
