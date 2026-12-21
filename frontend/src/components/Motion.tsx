@@ -1,5 +1,5 @@
 import { createContext, useCallback, type ComponentProps, useContext, useEffect, useRef, useState, type PropsWithChildren, type ReactNode } from 'react';
-import { AccessibilityInfo, Animated, Dimensions, Easing, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, type PressableProps, type StyleProp, type ViewStyle, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, Animated, Dimensions, Easing, Keyboard, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View, type PressableProps, type StyleProp, type ViewStyle, useWindowDimensions } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { font, inkBackground, shadow, theme, type, lineHeight, themed } from '../theme';
 import { t } from '../i18n';
@@ -112,20 +112,57 @@ export function useKeyboardHeight() {
   return height;
 }
 
+/** Pull a sheet down this far (or flick it) and it closes. */
+const SHEET_CLOSE_DRAG = 110;
+
+/** Swipe-down-to-close for a sheet: on the handle and title at any time, on the content once scrolled to the top. */
+class SheetGesture {
+  private atTop = true;
+  private close: () => void = () => {};
+  private drag: Animated.Value;
+  readonly pan;
+  constructor(drag: Animated.Value) {
+    this.drag = drag;
+    const wantsDrag = (dx: number, dy: number) => this.atTop && dy > 6 && Math.abs(dy) > Math.abs(dx) * 1.2;
+    this.pan = PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_, g) => wantsDrag(g.dx, g.dy),
+      onMoveShouldSetPanResponder: (_, g) => wantsDrag(g.dx, g.dy),
+      onPanResponderMove: (_, g) => drag.setValue(Math.max(0, g.dy)),
+      onPanResponderRelease: (_, g) => this.settle(g.dy, g.vy),
+      onPanResponderTerminate: () => this.settle(0, 0),
+      onPanResponderTerminationRequest: () => false,
+    });
+  }
+  setClose(close: () => void) { this.close = close; }
+  reset() { this.drag.setValue(0); this.atTop = true; }
+  scrolled(y: number) { this.atTop = y <= 0; }
+  private settle(dy: number, vy: number) {
+    if (dy > SHEET_CLOSE_DRAG || vy > 0.9) Animated.timing(this.drag, { toValue: 700, duration: 180, easing: Easing.out(Easing.quad), useNativeDriver: true }).start(() => this.close());
+    else Animated.spring(this.drag, { toValue: 0, friction: 7, tension: 90, useNativeDriver: true }).start();
+  }
+}
+
 export function Sheet({ visible, onClose, title, children }: PropsWithChildren<{ visible: boolean; onClose: () => void; title?: string }>) {
   const reduced = useReducedMotion();
   const { mounted, value } = usePresence(visible, reduced);
   const keyboard = useKeyboardHeight();
   const { height: screenHeight } = useWindowDimensions();
   const lift = keyboard > 0 ? { bottom: keyboard, maxHeight: Math.max(220, screenHeight - keyboard - 48), paddingBottom: 12 } : null;
+  // Swipe down to close: on the handle and title at any time, and on the content when it is scrolled to the top.
+  const [drag] = useState(() => new Animated.Value(0));
+  const [gesture] = useState(() => new SheetGesture(drag));
+  useEffect(() => { gesture.setClose(onClose); }, [gesture, onClose]);
+  useEffect(() => { if (visible) gesture.reset(); }, [gesture, visible]);
+  const slide = Animated.add(value.interpolate({ inputRange: [0, 1], outputRange: [500, 0] }), drag);
+  const fadeWithDrag = Animated.multiply(value, drag.interpolate({ inputRange: [0, 400], outputRange: [1, 0.2], extrapolate: 'clamp' }));
   // The Modal stays rendered and is hidden with `visible`, never removed while showing: on iOS a Modal that is
   // removed while visible can leave an invisible layer over the screen that swallows every tap.
   return <Modal transparent visible={mounted} animationType="none" onRequestClose={onClose} statusBarTranslucent>
-    <Animated.View style={[s.backdrop, { opacity: value }]}><Pressable accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={onClose} /></Animated.View>
-    <Animated.View style={[s.sheet, lift, { transform: [{ translateY: value.interpolate({ inputRange: [0, 1], outputRange: [500, 0] }) }] }]}>
-      <View style={s.handle} />
+    <Animated.View style={[s.backdrop, { opacity: fadeWithDrag }]}><Pressable accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={onClose} /></Animated.View>
+    <Animated.View {...gesture.pan.panHandlers} style={[s.sheet, lift, { transform: [{ translateY: slide }] }]}>
+      <View style={s.handleArea} accessibilityHint="Swipe down to close"><View style={s.handle} /></View>
       {title ? <View style={s.sheetHead}><Text style={s.sheetTitle}>{t(title)}</Text><Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={10} style={s.close}><Ionicons name="close" size={20} color={theme.text} /></Pressable></View> : null}
-      <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ paddingBottom: 8 }} keyboardShouldPersistTaps="handled">{children}</ScrollView>
+      <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ paddingBottom: 8 }} keyboardShouldPersistTaps="handled" scrollEventThrottle={16} onScroll={(e) => gesture.scrolled(e.nativeEvent.contentOffset.y)}>{children}</ScrollView>
     </Animated.View>
   </Modal>;
 }
@@ -211,6 +248,7 @@ export function useToastMessage(message: string, isOk: boolean, clear: () => voi
 const s = themed(() => StyleSheet.create({
   backdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(20,28,20,0.45)' },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '88%', backgroundColor: theme.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 20, paddingBottom: 28, ...shadow, elevation: 20 },
+  handleArea: { paddingVertical: 4, alignSelf: 'stretch' },
   handle: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: theme.border, marginTop: 10, marginBottom: 6 },
   sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10 },
   sheetTitle: { fontFamily: font.bold, fontSize: type.title, color: theme.text, letterSpacing: -0.3 },
