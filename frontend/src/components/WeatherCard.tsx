@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon, type IconName } from './Ui';
-import { font, shadow, theme, type, themed, lineHeight } from '../theme';
+import { font, shadow, theme, type, themed } from '../theme';
 import { adviceFor, dayOf, describeCode, type Forecast } from '../services/weather/advice';
 import { getForecast } from '../services/weather/forecast';
 import { syncSlotReminders } from '../services/reminders/local';
@@ -54,34 +54,48 @@ export default function WeatherCard({ forecast, today, plantNames }: { forecast:
   const sky = now ? describeCode(now.code, now.rainingMm) : null;
   const icon: IconName = sky ? skyIcons[sky.icon] : icons[advice.icon];
   const next = forecast.days.filter((item) => item.date > day.date).slice(0, 3);
-  return <Pressable accessibilityRole="button" accessibilityLabel={`${t('Weather')}. ${advice.text}`} onPress={() => setOpen((on) => !on)} style={[s.card, advice.warn && s.warn]}>
+  const temp = Math.round(now ? now.temp : day.tempMax);
+  const label = sky ? sky.label : describeCode(day.code).label;
+  // One short line, like a phone weather widget: the sky now and what to do today.
+  const summary = [t(label === 'Cloudy, not raining' ? 'Cloudy' : label), ...advice.tags.map((tag) => t(tag))].join(' · ');
+  const hours = (now?.hours ?? []).filter((h) => !now || h.time > now.time).slice(0, 4);
+  const columns = [
+    { key: 'now', label: t('Now'), icon, temp },
+    ...hours.map((h) => ({ key: h.time, label: hourLabel(h.time), icon: skyIcons[describeCode(h.code).icon], temp: Math.round(h.temp) })),
+  ];
+  return <Pressable accessibilityRole="button" accessibilityLabel={`${t('Weather')}. ${temp}°C. ${summary}. ${advice.text}`} onPress={() => setOpen((on) => !on)} style={s.card}>
     <View style={s.row}>
-      <View style={[s.icon, advice.warn && { backgroundColor: theme.surface }]}><Icon name={icon} size={22} color={advice.warn ? theme.danger : theme.primary} /></View>
-      <View style={{ flex: 1 }}>
-        {now && sky ? <>
-          <Text style={s.title}>{t('Now: {temp}°C · {humidity}% humid · {sky}', { temp: Math.round(now.temp), humidity: Math.round(now.humidity), sky: t(sky.label) })}</Text>
-          {now.rainingMm <= 0 && now.rainChanceSoon >= 30 ? <Text style={s.soon}>{t('Chance of rain in the next 3 hours: {pct}%', { pct: Math.round(now.rainChanceSoon) })}</Text> : null}
-        </> : <Text style={s.title}>{t('Today: up to {temp}°C · {rain} mm rain · {humidity}% humid', { temp: Math.round(day.tempMax), rain: Math.round(day.rainMm), humidity: Math.round(day.humidity) })}</Text>}
-        <Text style={s.text}>{advice.text}</Text>
-      </View>
+      <Icon name={advice.warn ? 'alert-circle-outline' : 'notifications-outline'} size={16} color={advice.warn ? theme.danger : theme.muted} />
+      <Text style={[s.summary, advice.warn && { color: theme.danger }]} numberOfLines={1}>{summary}</Text>
+      <Icon name={open ? 'chevron-up' : 'chevron-down'} size={14} color={theme.muted} />
     </View>
-    {open ? <View style={s.days}>{next.map((item) => <View key={item.date} style={s.day}>
-      <Text style={s.dayName}>{new Date(`${item.date}T00:00:00`).toLocaleDateString(dateLocale(), { weekday: 'short' })}</Text>
-      <Icon name={item.rainMm >= 5 ? 'rainy-outline' : item.rainChance >= 50 ? 'cloudy-outline' : 'sunny-outline'} size={16} color={theme.muted} />
-      <Text style={s.dayText}>{Math.round(item.rainMm)} mm</Text>
-    </View>)}</View> : null}
-    <Text style={s.source}>{forecast.approximate ? t('{place} (location off)', { place: t(forecast.place) }) : t(forecast.place)} · Open-Meteo{open ? '' : ` · ${t('tap for 3 days')}`}</Text>
+    <View style={s.hours}>{columns.map((col) => <View key={col.key} style={s.hour}>
+      <Text style={s.hourLabel}>{col.label}</Text>
+      <Icon name={col.icon} size={20} color={theme.primary} />
+      <Text style={s.hourTemp}>{col.temp}°</Text>
+    </View>)}</View>
+    {open ? <>
+      <View style={s.days}>{next.map((item) => <View key={item.date} style={s.day}>
+        <Text style={s.dayName}>{new Date(`${item.date}T00:00:00`).toLocaleDateString(dateLocale(), { weekday: 'short' })}</Text>
+        <Icon name={item.rainMm >= 5 ? 'rainy-outline' : item.rainChance >= 50 ? 'cloudy-outline' : 'sunny-outline'} size={16} color={theme.muted} />
+        <Text style={s.dayText}>{Math.round(item.rainMm)} mm</Text>
+      </View>)}</View>
+      <Text style={s.source}>{forecast.approximate ? t('{place} (location off)', { place: t(forecast.place) }) : t(forecast.place)} · Open-Meteo</Text>
+    </> : null}
   </Pressable>;
 }
 
+/** "2 AM" from Open-Meteo's local "2026-12-22T02:00". */
+const hourLabel = (time: string) => { const h = Number(time.slice(11, 13)); return `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`; };
+
 const s = themed(() => StyleSheet.create({
-  card: { backgroundColor: theme.surface, borderRadius: 16, padding: 12, marginBottom: 10, ...shadow },
-  warn: { backgroundColor: theme.primarySoft },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  icon: { width: 40, height: 40, borderRadius: 12, backgroundColor: theme.primarySoft, alignItems: 'center', justifyContent: 'center' },
-  title: { fontFamily: font.semibold, fontSize: type.small, color: theme.text },
-  soon: { fontFamily: font.medium, fontSize: type.small, color: theme.primary, marginTop: 2 },
-  text: { fontFamily: font.regular, fontSize: type.small, color: theme.text, marginTop: 2, lineHeight: lineHeight(type.small) },
+  card: { backgroundColor: theme.surface, borderRadius: 16, paddingVertical: 10, paddingHorizontal: 12, marginBottom: 10, ...shadow },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: theme.border },
+  summary: { flex: 1, fontFamily: font.medium, fontSize: type.small, color: theme.text },
+  hours: { flexDirection: 'row', justifyContent: 'space-between', paddingTop: 8 },
+  hour: { flex: 1, alignItems: 'center', gap: 4 },
+  hourLabel: { fontFamily: font.medium, fontSize: type.caption, color: theme.muted },
+  hourTemp: { fontFamily: font.semibold, fontSize: type.small, color: theme.text },
   days: { flexDirection: 'row', justifyContent: 'space-around', marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: theme.border },
   day: { alignItems: 'center', gap: 2 },
   dayName: { fontFamily: font.semibold, fontSize: type.caption, color: theme.muted },

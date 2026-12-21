@@ -22,7 +22,7 @@ export default function PlantPicker({ plants, name, selectedId, error, onChange 
     <View style={[s.field, open && s.fieldOpen, error ? { borderColor: red, borderWidth: 1.5 } : null]}>
       <Icon name={selected ? 'leaf' : 'leaf-outline'} size={18} color={error ? red : theme.sage} />
       <TextInput style={s.input} placeholder={t('Plant name')} placeholderTextColor={theme.muted} value={name}
-        onFocus={() => setOpen(true)} onChangeText={(value) => { onChange(value, ''); setOpen(true); }} accessibilityLabel="Plant name" />
+        onFocus={() => setOpen(true)} onChangeText={(value) => { onChange(value, ''); setOpen(true); }} accessibilityLabel={t('Plant name')} />
       <Pressable accessibilityRole="button" accessibilityLabel={open ? 'Hide plants' : 'Show plants'} onPress={() => setOpen((v) => !v)} hitSlop={10} style={s.arrow}>
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size={18} color={theme.text} />
       </Pressable>

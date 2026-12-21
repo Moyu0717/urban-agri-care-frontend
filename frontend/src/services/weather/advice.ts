@@ -4,7 +4,8 @@ import { t } from '../../i18n';
 /** One day of the Open-Meteo forecast. */
 export type WeatherDay = { date: string; rainMm: number; rainChance: number; humidity: number; tempMax: number; code: number };
 /** The weather right now (Open-Meteo "current", updated every 15 minutes), and the rain chance in the next 3 hours. */
-export type WeatherNow = { time: string; temp: number; humidity: number; rainingMm: number; code: number; rainChanceSoon: number };
+export type WeatherHour = { time: string; temp: number; code: number; rainChance: number };
+export type WeatherNow = { time: string; temp: number; humidity: number; rainingMm: number; code: number; rainChanceSoon: number; hours?: WeatherHour[] };
 export type Forecast = { fetchedAt: string; place: string; approximate: boolean; days: WeatherDay[]; now?: WeatherNow };
 
 /** WMO weather code -> a short description and icon. */
@@ -36,7 +37,14 @@ export const dayOf = (forecast: Forecast | null | undefined, date: string) => fo
 export const skipForRain = (slot: Pick<ScheduleSlot, 'kind' | 'date'>, forecast: Forecast | null | undefined) => slot.kind === 'water' && rainyDay(dayOf(forecast, slot.date));
 
 /** Plain advice for one day, for the Home card. */
-export function adviceFor(day: WeatherDay, plantNames: string[]): { icon: 'rainy' | 'water' | 'sunny' | 'cloudy'; text: string; warn: boolean } {
+export function adviceFor(day: WeatherDay, plantNames: string[]): { icon: 'rainy' | 'water' | 'sunny' | 'cloudy'; text: string; warn: boolean; tags: string[] } {
+  const full = adviceText(day, plantNames);
+  // Short labels for the compact card: what to do today, in two or three words each.
+  const tags = [rainyDay(day) ? 'Skip watering' : day.tempMax >= 33 ? 'Water early' : '', fungusRisk(day) ? 'Check for spots' : ''].filter(Boolean);
+  return { ...full, tags: tags.length ? tags : ['Care as planned'] };
+}
+
+function adviceText(day: WeatherDay, plantNames: string[]): { icon: 'rainy' | 'water' | 'sunny' | 'cloudy'; text: string; warn: boolean } {
   const who = plantNames.length === 0 ? t('your plants') : plantNames.length === 1 ? plantNames[0] : t('{a} and {b}', { a: plantNames.slice(0, -1).join(', '), b: plantNames[plantNames.length - 1] });
   const rain = rainyDay(day);
   const fungus = fungusRisk(day);
@@ -59,16 +67,26 @@ export function adaptForecast(value: unknown, place: string, approximate: boolea
   const cur = (key: string) => { const v = current?.[key]; return typeof v === 'number' && Number.isFinite(v) ? v : undefined; };
   const soon = Array.isArray(hourly?.precipitation_probability) ? (hourly!.precipitation_probability as unknown[]).slice(0, 3).filter((v): v is number => typeof v === 'number') : [];
   const nowValue: WeatherNow | undefined = current && cur('temperature_2m') !== undefined && cur('relative_humidity_2m') !== undefined
-    ? { time: typeof current.time === 'string' ? current.time : '', temp: cur('temperature_2m')!, humidity: cur('relative_humidity_2m')!, rainingMm: cur('precipitation') ?? 0, code: cur('weather_code') ?? 0, rainChanceSoon: soon.length ? Math.max(...soon) : 0 }
+    ? { time: typeof current.time === 'string' ? current.time : '', temp: cur('temperature_2m')!, humidity: cur('relative_humidity_2m')!, rainingMm: cur('precipitation') ?? 0, code: cur('weather_code') ?? 0, rainChanceSoon: soon.length ? Math.max(...soon) : 0, ...(hoursOf(hourly, typeof current.time === 'string' ? current.time : '')) }
     : undefined;
   const days = (time as string[]).map((date, i) => ({ date, rainMm: num('precipitation_sum', i), rainChance: num('precipitation_probability_max', i), humidity: num('relative_humidity_2m_mean', i), tempMax: num('temperature_2m_max', i), code: num('weather_code', i) }));
   return { fetchedAt: now.toISOString(), place, approximate, days, ...(nowValue ? { now: nowValue } : {}) };
 }
 
+/** The next hours after `nowTime` (hourly temperature + weather code), for the card's hour row. */
+function hoursOf(hourly: Record<string, unknown> | undefined, nowTime: string): { hours?: WeatherHour[] } {
+  const times = hourly?.time; const temps = hourly?.temperature_2m; const codes = hourly?.weather_code; const rain = hourly?.precipitation_probability;
+  if (!Array.isArray(times) || !Array.isArray(temps) || !Array.isArray(codes)) return {};
+  const hours = times.map((time, i) => ({ time, temp: temps[i], code: codes[i], rainChance: Array.isArray(rain) && typeof rain[i] === 'number' ? rain[i] as number : 0 }))
+    .filter((h): h is WeatherHour => typeof h.time === 'string' && typeof h.temp === 'number' && typeof h.code === 'number' && h.time > nowTime)
+    .slice(0, 4);
+  return hours.length ? { hours } : {};
+}
+
 export function forecastUrl(latitude: number, longitude: number) {
   // Rounded to about 1 km: enough for the weather, and the exact position never leaves the phone.
   const lat = latitude.toFixed(2); const lon = longitude.toFixed(2);
-  return `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,precipitation,weather_code&hourly=precipitation_probability&forecast_hours=3&daily=precipitation_sum,precipitation_probability_max,relative_humidity_2m_mean,temperature_2m_max,weather_code&timezone=auto&forecast_days=7`;
+  return `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,precipitation,weather_code&hourly=precipitation_probability,temperature_2m,weather_code&forecast_hours=6&daily=precipitation_sum,precipitation_probability_max,relative_humidity_2m_mean,temperature_2m_max,weather_code&timezone=auto&forecast_days=7`;
 }
 
 /**

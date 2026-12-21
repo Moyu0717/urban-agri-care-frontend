@@ -323,7 +323,7 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
       <View style={s.titleRow}>
         <Text style={[ui.serifTitle, { flex: 1 }]}>{t(displayCondition(diagnosis.condition))}</Text>
         <Pressable accessibilityRole="button" onPress={openFix} hitSlop={8} style={s.fixBtn}><Icon name='create-outline' size={15} color={theme.muted} /><Text style={s.fixText}>{t(diagnosis.correction ? 'Change' : 'Not right?')}</Text></Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Delete diagnosis" onPress={() => setConfirmRemove(true)} hitSlop={8} style={s.fixBtn}><Icon name="trash-outline" size={15} color={theme.danger} /></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Delete diagnosis')} onPress={() => setConfirmRemove(true)} hitSlop={8} style={s.fixBtn}><Icon name="trash-outline" size={15} color={theme.danger} /></Pressable>
       </View>
       <View style={{ height: 14 }} />
       <View style={s.facts}>{facts.map((fact) => <View key={fact.label} style={s.fact}><View style={[s.factIcon, { backgroundColor: tone.soft }]}><Icon name={fact.icon} size={17} color={tone.main} /></View><Text style={[s.factValue, fact.label === 'Status' && { color: tone.main }]} numberOfLines={1}>{t(fact.value)}</Text><Text style={s.factLabel} numberOfLines={2}>{t(fact.label)}</Text></View>)}</View>

@@ -30,7 +30,8 @@ export function recoveryTimeline(diagnoses: Diagnosis[], plantId: string): Recov
   const days = daysBetween(first.createdAt, last.createdAt);
   const change = last.score - first.score;
   const trend: Trend = change >= TREND_STEP ? 'healing' : change <= -TREND_STEP ? 'worsening' : 'steady';
-  const span = L(`in ${days} day${days === 1 ? '' : 's'}`, `dalam ${days} hari`);
+  // Two scans on the same day: "today", not "in 0 days".
+  const span = days === 0 ? L('today', 'hari ini') : L(`in ${days} day${days === 1 ? '' : 's'}`, `dalam ${days} hari`);
   let summary: string;
   if (trend === 'healing' && last.status === 'Healthy') summary = L(`Healed: the latest scan is healthy (${points.length} scans ${span}).`, `Pulih: imbasan terkini sihat (${points.length} imbasan ${span}).`);
   else if (first.affectedPercent !== undefined && last.affectedPercent !== undefined && trend !== 'steady') {

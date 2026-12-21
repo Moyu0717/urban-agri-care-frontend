@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { t } from '../i18n';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { CameraView, useCameraPermissions } from 'expo-camera';
@@ -110,7 +111,7 @@ export default function LiveScan() {
     <CameraView ref={camera} style={StyleSheet.absoluteFill} facing="back" onCameraReady={() => setReady(true)} animateShutter={false} />
     <View style={s.frame} pointerEvents="none"><View style={[s.frameBox, { borderColor: ok ? tone.main : '#ffffffaa' }]} /></View>
     <View style={s.top}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={goBack} style={s.round}><Icon name="chevron-back" size={22} color="#fff" /></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={t('Back')} onPress={goBack} style={s.round}><Icon name="chevron-back" size={22} color="#fff" /></Pressable>
       <View style={s.livePill}><View style={s.liveDot} /><Text style={s.liveText}>{L('LIVE', 'LANGSUNG')}{apiMode !== 'live' ? ' (demo)' : ''}</Text></View>
       <View style={{ width: 40 }} />
     </View>

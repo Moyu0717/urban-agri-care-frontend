@@ -13,6 +13,7 @@ import { useLocalStore } from '../services/storage/LocalStore';
 import type { Candidate, Diagnosis } from '../types/models';
 import { useThemeVersion } from '../useThemeVersion';
 import { t } from '../i18n';
+import { apiMessage } from '../services/api/messages';
 import { SecondOpinionCard } from '../components/InsightCards';
 import { L } from '../services/insight/text';
 
@@ -57,7 +58,7 @@ function LiveScan() {
       // Not sure between two answers: show both side by side and which photo to take next (second opinion).
       if (cause instanceof ApiError && cause.candidates && cause.candidates.length >= 2) { setGuesses([cause.candidates[0], cause.candidates[1]]); return; }
       if (!(cause instanceof ApiError && cause.code === 'image')) console.error('[scan] save/navigate failed:', cause);
-      setError(cause instanceof ApiError ? cause.message : 'Could not save the result. Please retry.');
+      setError(cause instanceof ApiError ? apiMessage(cause.message) : 'Could not save the result. Please retry.');
     }
   }, [update]);
 

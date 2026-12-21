@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { dateLocale } from '../i18n';
+import { dateLocale, t } from '../i18n';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Banner, Button, Card, Icon, LeafArt, Page, Progress, RoundButton, ui, Notice, goHome } from '../components/Ui';
@@ -83,7 +83,7 @@ export default function CarePlanScreen() {
         <LeafArt size={60} />
         <View style={{ flex: 1 }}>
           <Text style={ui.serifMedium} numberOfLines={1}>{plant?.name ?? 'Unknown plant'}</Text>
-          <Text style={s.small}>{plant?.crop ?? ''} · {formatDate(plan.createdAt)}</Text>
+          <Text style={s.small}>{plant?.crop ? t(plant.crop) : ''} · {formatDate(plan.createdAt)}</Text>
         </View>
       </View>
 
@@ -103,7 +103,7 @@ export default function CarePlanScreen() {
 
 
 
-      <Pressable accessibilityRole="button" onPress={() => setShowGuide((v) => !v)} style={s.guideToggle}><Text style={ui.serifMedium}>Saved guidance</Text><Icon name={showGuide ? 'chevron-up' : 'chevron-down'} size={20} color={theme.muted} /></Pressable>
+      <Pressable accessibilityRole="button" onPress={() => setShowGuide((v) => !v)} style={s.guideToggle}><Text style={ui.serifMedium}>{t('Saved guidance')}</Text><Icon name={showGuide ? 'chevron-up' : 'chevron-down'} size={20} color={theme.muted} /></Pressable>
       {showGuide ? <Card><GuidanceMarkdown markdown={plan.markdown} /></Card> : null}
     </>}
     {plan ? <Dialog visible={celebrate} onClose={() => setCelebrate(false)} icon="trophy" title="Plan complete" message={`All ${total} steps done for ${plant?.name ?? 'this plant'}.`} actions={[

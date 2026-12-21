@@ -176,7 +176,7 @@ export default function History() {
             <Text style={s.cardSub} numberOfLines={1}>{t(displayCondition(diagnosis.condition))}</Text>
             <Text style={s.meta} numberOfLines={1}>{formatWhen(diagnosis.createdAt)}{plant ? ` · ${plant}` : ''}</Text>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Delete diagnosis" onPress={() => setDeleting(diagnosis)} hitSlop={8} style={s.trash}><Icon name="trash-outline" size={17} color={theme.danger} /></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('Delete diagnosis')} onPress={() => setDeleting(diagnosis)} hitSlop={8} style={s.trash}><Icon name="trash-outline" size={17} color={theme.danger} /></Pressable>
         </Pressable>
       );
     }) : <Info>{t(data.diagnoses.length ? 'No match.' : 'No saved diagnoses yet.')}</Info>}

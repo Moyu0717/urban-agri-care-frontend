@@ -33,7 +33,8 @@ async function position(): Promise<{ latitude: number; longitude: number; place:
 /** The forecast, from the cache when it is fresh. `fresh`: just downloaded and its rainy or humid days differ from before. */
 export async function getForecast(force = false, timeoutMs = 10000): Promise<{ forecast: Forecast | null; fresh: boolean }> {
   const cached = await cachedForecast();
-  if (!force && cached && Date.now() - new Date(cached.fetchedAt).getTime() < FRESH_MS) return { forecast: cached, fresh: false };
+  // A forecast saved before the card had an hour row (no `now.hours`) is fetched again.
+  if (!force && cached && cached.now?.hours && Date.now() - new Date(cached.fetchedAt).getTime() < FRESH_MS) return { forecast: cached, fresh: false };
   // The timer starts after the location question, so a slow answer to the permission prompt does not cancel the download.
   const where = await position();
   const controller = new AbortController();

@@ -29,6 +29,7 @@ const presetInfo: Record<string, string> = {
   Student: 'Student: class on weekdays, so steps go before class and after you get back.',
   Home: 'Home: at home every day, so steps go in a cool morning or late-afternoon slot.',
 };
+const kindNames: Record<ScheduleSlot['kind'], string> = { water: 'Water', treat: 'Treat', prune: 'Prune', inspect: 'Inspect', general: 'General' };
 const kindIcon: Record<ScheduleSlot['kind'], IconName> = { water: 'water-outline', treat: 'medkit-outline', prune: 'cut-outline', inspect: 'eye-outline', general: 'leaf-outline' };
 
 function TimeRow({ icon, label, value, onChange }: { icon: IconName; label: string; value: number; onChange: (v: number) => void }) {
@@ -185,7 +186,7 @@ const presetIcon: Record<string, IconName> = { Office: 'briefcase-outline', Earl
       <Text style={s.fieldLabel}>{t('Time')}</Text>
       <View style={s.timePick}><TimePicker label="Time" value={draft.time} onChange={(time) => setDraft((v) => ({ ...v, time }))} textStyle={s.bigTime} /></View>
       <Text style={s.fieldLabel}>{t('Type')}</Text>
-      <View style={s.kindRow}>{(Object.keys(kindIcon) as ScheduleSlot['kind'][]).map((kind) => { const on = draft.kind === kind; return <Pressable key={kind} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={kind} onPress={() => setDraft((v) => ({ ...v, kind }))} style={[s.kindChip, on && s.dayChipOn]}><Icon name={kindIcon[kind]} size={18} color={on ? '#fff' : theme.primary} /></Pressable>; })}</View>
+      <View style={s.kindRow}>{(Object.keys(kindIcon) as ScheduleSlot['kind'][]).map((kind) => { const on = draft.kind === kind; return <Pressable key={kind} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={t(kindNames[kind])} onPress={() => setDraft((v) => ({ ...v, kind }))} style={[s.kindChip, on && s.dayChipOn]}><Icon name={kindIcon[kind]} size={18} color={on ? '#fff' : theme.primary} /></Pressable>; })}</View>
       <TextInput value={draft.task} onChangeText={(task) => setDraft((v) => ({ ...v, task }))} placeholder={t('What to do')} placeholderTextColor={theme.muted} style={[s.editInput, { marginTop: 4, marginBottom: 6 }]} accessibilityLabel="What to do" />
       <View style={s.addActions}><View style={{ flex: 1 }}><Button outline label="Back" onPress={() => setAdding(false)} /></View><View style={{ flex: 1 }}><Button label="Add" icon="add" disabled={!draft.task.trim()} onPress={confirmAdd} /></View></View>
     </Sheet>

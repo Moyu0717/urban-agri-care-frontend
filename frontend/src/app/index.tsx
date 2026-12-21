@@ -248,7 +248,7 @@ export default function Home() {
       })}
     </ScrollView> : <Pressable accessibilityRole="button" onPress={() => router.push('/scan')} style={s.empty}><Icon name="add-circle-outline" size={26} color={theme.sage} /><Text style={s.emptyText}>{t(q ? 'No match.' : 'Scan a leaf to add a plant.')}</Text></Pressable>}
 
-    <Dialog visible={celebrate} onClose={() => setCelebrate(false)} icon="trophy" title="All done for today!" message={`You finished all ${todayTasks.length} care ${todayTasks.length === 1 ? 'step' : 'steps'}. Your plants thank you.${streak > 1 ? ` That is a ${streak}-day streak.` : ''}`}
+    <Dialog visible={celebrate} onClose={() => setCelebrate(false)} icon="trophy" title="All done for today!" message={`${t(todayTasks.length === 1 ? 'You finished all {n} care step. Your plants thank you.' : 'You finished all {n} care steps. Your plants thank you.', { n: todayTasks.length })}${streak > 1 ? ` ${t('That is a {n}-day streak.', { n: streak })}` : ''}`}
       actions={[{ label: 'Nice!', onPress: () => setCelebrate(false) }, { label: 'See schedule', kind: 'plain', onPress: () => { setCelebrate(false); router.push('/schedule'); } }]} />
   </Page>;
 }

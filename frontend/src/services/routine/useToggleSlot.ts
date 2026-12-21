@@ -1,4 +1,5 @@
 import { useLocalStore } from '../storage/LocalStore';
+import { t } from '../../i18n';
 import { syncSlotReminders } from '../reminders/local';
 import { useToast } from '../../components/Motion';
 import { currentStreak, scheduleDays } from './streak';
@@ -26,7 +27,7 @@ export function useToggleSlot() {
     const allSlots = (list: typeof slots) => data.plans.flatMap((item) => item.id === planId ? list : item.schedule?.slots ?? []);
     const before = scheduleDays(allSlots(slots), today).find((day) => day.date === today)?.state;
     const afterDays = scheduleDays(allSlots(nextSlots), today);
-    if (!allDone && before !== 'done' && afterDays.find((day) => day.date === today)?.state === 'done') toast(`Today done · ${currentStreak(afterDays, today)}-day streak`, 'flame');
+    if (!allDone && before !== 'done' && afterDays.find((day) => day.date === today)?.state === 'done') toast(t('Today done · {n}-day streak', { n: currentStreak(afterDays, today) }), 'flame');
     return { allDone };
   };
 }
