@@ -16,6 +16,8 @@ import { lang, setLang, t } from '../i18n';
 import { displayCondition } from '../data/labels';
 import { effective } from '../services/feedback/corrections';
 import { useThemeVersion } from '../useThemeVersion';
+import HealthRing from '../components/HealthRing';
+import { plantHealthScore } from '../services/insight/health';
 
 export default function SavedPlants() {
   useThemeVersion();
@@ -94,9 +96,10 @@ export default function SavedPlants() {
         ?? data.diagnoses.filter((item) => item.plantId === plant.id && item.photoUri).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.photoUri;
       const plan = data.plans.find((item) => item.plantId === plant.id);
       const steps = plan?.schedule?.slots ?? []; const done = steps.filter((slot) => slot.done).length;
+      const d = new Date(); const health = plantHealthScore(data, plant.id, `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
       const latest = data.diagnoses.map(effective).filter((item) => item.plantId === plant.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
       return <Pressable key={plant.id} accessibilityRole="button" onPress={() => router.push({ pathname: '/journal', params: { plantId: plant.id } })} style={({ pressed }) => [s.card, pressed && { opacity: 0.7 }]}>
-        <View style={s.image}>{photo ? <PersistedPhoto uri={photo} height={120} cover /> : <Icon name={cropIcon(plant.crop)} size={44} />}</View>
+        <View style={s.image}>{photo ? <PersistedPhoto uri={photo} height={120} cover /> : <Icon name={cropIcon(plant.crop)} size={44} />}{health ? <View style={s.ring}><HealthRing score={health.score} band={health.band} size={46} label={health.label} /></View> : null}</View>
         <Text style={s.name} numberOfLines={1}>{plant.name}</Text>
         <Text style={s.crop} numberOfLines={1}>{t(plant.crop)}</Text>
         <View style={s.meta}>
@@ -162,6 +165,7 @@ export default function SavedPlants() {
   </Page>;
 }
 const s = themed(() => StyleSheet.create({
+  ring: { position: 'absolute', top: 6, right: 6, backgroundColor: theme.surface, borderRadius: 23 },
   count: { color: theme.muted, fontFamily: font.regular, fontSize: type.body, marginTop: -4, marginBottom: 14 },
   filters: { gap: 6, paddingBottom: 14 },
   dataCard: { backgroundColor: theme.surface, borderRadius: 20, padding: 14, marginBottom: 14, ...shadow },

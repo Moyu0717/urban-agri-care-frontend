@@ -47,6 +47,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageOps, UnidentifiedImageError
 
+from leaf_crop import crop_to_leaf
+
 # MODELS_DIR can be pointed elsewhere (e.g. for tests) with AGRI_MODELS_DIR.
 MODELS_DIR = Path(os.environ.get("AGRI_MODELS_DIR") or Path(__file__).resolve().parent / "models")
 DISEASE_MODEL_FILE = MODELS_DIR / "disease_classifier.tflite"
@@ -70,6 +72,11 @@ NOT_SURE_MESSAGE = (
 
 # Set USE_LEAF_CHECKS=0 to turn the not-a-leaf / unsupported / not-sure checks off.
 USE_LEAF_CHECKS = os.environ.get("USE_LEAF_CHECKS", "1") != "0"
+
+# Set LEAF_CROP=1 to crop the photo to the main leaf before the models see it.
+# It only crops when a clear leaf takes up a small part of the photo (busy
+# background, leaf far away); photos where the leaf fills the frame are unchanged.
+LEAF_CROP = os.environ.get("LEAF_CROP", "0") == "1"
 
 # Both models take 224x224 RGB input.
 INPUT_SIZE = (224, 224)
@@ -134,6 +141,18 @@ class UnsupportedLeafError(LowQualityImageError):
     The API then tries to name the plant (``plant_id.py``) instead of only
     turning the photo away.
     """
+
+
+class NotSureError(LowQualityImageError):
+    """The photo is a supported leaf, but the model is not sure enough of one answer.
+
+    ``top`` holds the model's best guesses (``label`` and ``confidence``), so the app can show a
+    second opinion (the top two side by side) instead of only asking for a new photo.
+    """
+
+    def __init__(self, message, top=None):
+        super().__init__(message)
+        self.top = list(top or [])
 
 
 class _TfliteModel:
@@ -248,6 +267,8 @@ def _preprocess(image_bytes):
     try:
         with Image.open(io.BytesIO(image_bytes)) as image:
             image = ImageOps.exif_transpose(image)  # Respect phone rotation.
+            if LEAF_CROP:
+                image = crop_to_leaf(image)
             rgb = image.convert("RGB").resize(INPUT_SIZE, Image.BILINEAR)
     except (UnidentifiedImageError, OSError) as error:
         raise LowQualityImageError(
@@ -325,7 +346,7 @@ def predict_leaf(image_bytes):
     # 3. Is the model sure enough?
     min_conf = decision.get("confidence_threshold") if USE_LEAF_CHECKS else None
     if min_conf is not None and best["confidence"] < float(min_conf):
-        raise LowQualityImageError(NOT_SURE_MESSAGE)
+        raise NotSureError(NOT_SURE_MESSAGE, top)
 
     details = {"method": "tflite-mobilenetv2", "top_predictions": top}
     if checks:

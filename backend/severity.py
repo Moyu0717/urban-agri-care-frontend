@@ -74,8 +74,9 @@ def _fill_holes(mask):
     return ~outside
 
 
-def measure(image_bytes):
-    """(affected_percent, leaf_fraction_of_photo) for a photo, or None if no leaf is found."""
+def leaf_masks(image_bytes):
+    """Masks of the photo (shrunk to SIDE): ``leaf`` and ``affected`` (diseased tissue inside it),
+    plus ``hue`` and ``value`` per pixel. None if no leaf is found. Also used by explain.py."""
     with Image.open(io.BytesIO(image_bytes)) as image:
         photo = ImageOps.exif_transpose(image).convert("RGB")
     photo.thumbnail((SIDE, SIDE), Image.BILINEAR)
@@ -102,6 +103,16 @@ def measure(image_bytes):
     leaf_px = int(leaf.sum())
     if leaf_px < 0.04 * leaf.size:
         return None
+    return {"leaf": leaf, "affected": affected, "hue": h, "value": v}
+
+
+def measure(image_bytes):
+    """(affected_percent, leaf_fraction_of_photo) for a photo, or None if no leaf is found."""
+    masks = leaf_masks(image_bytes)
+    if masks is None:
+        return None
+    leaf, affected = masks["leaf"], masks["affected"]
+    leaf_px = int(leaf.sum())
     return 100.0 * float(affected.sum()) / leaf_px, leaf_px / leaf.size
 
 

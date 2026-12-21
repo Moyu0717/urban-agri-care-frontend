@@ -6,7 +6,13 @@ export type SeverityLevel = 'mild' | 'moderate' | 'severe';
 export type Severity = { level: SeverityLevel; affectedPercent: number };
 /** What the user says the leaf really has. `share` = they agreed to send it for model retraining. */
 export type Correction = { label: string; condition: string; status: DiagnosisStatus; share: boolean; createdAt: string; sentAt?: string };
-export type Diagnosis = { id: string; label: string; crop: string; condition: string; status: DiagnosisStatus; confidence?: number; createdAt: string; isMock: boolean; plantId?: string; photoUri?: string; correction?: Correction; /** Grad-CAM picture from the backend: the photo with the spots the model looked at coloured in (data URL). */ heatmap?: string; severity?: Severity };
+/** One of the model's guesses: a treatments.json label and its confidence (0..1). */
+export type Candidate = { label: string; confidence: number };
+/** Where in the photo the model looked hardest (thirds of the photo). */
+export type FocusArea = 'top-left' | 'top' | 'top-right' | 'left' | 'center' | 'right' | 'bottom-left' | 'bottom' | 'bottom-right';
+/** Plain facts from the backend about why the model answered (Grad-CAM grid + leaf colour masks); the app words them. */
+export type Explanation = { focusArea: FocusArea; focusSpread: 'focused' | 'medium' | 'wide'; onLeafPercent?: number; onSymptomsPercent?: number; symptomColour?: 'yellow' | 'brown' | 'dark' };
+export type Diagnosis = { id: string; label: string; crop: string; condition: string; status: DiagnosisStatus; confidence?: number; createdAt: string; isMock: boolean; plantId?: string; photoUri?: string; correction?: Correction; /** Grad-CAM picture from the backend: the photo with the spots the model looked at coloured in (data URL). */ heatmap?: string; severity?: Severity; /** The model's other guesses, best first (not the label itself). */ alternatives?: Candidate[]; explanation?: Explanation };
 export type Plant = { id: string; name: string; crop: string; createdAt: string };
 export type CareTask = { id: string; text: string; done: boolean; completedAt?: string };
 /** Daily routine in minutes since midnight. workDays uses JS day numbers (0 = Sunday). */

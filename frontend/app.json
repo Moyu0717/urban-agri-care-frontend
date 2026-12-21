@@ -33,6 +33,13 @@
         {
           "locationWhenInUsePermission": "Urban Agri-Care uses your area to fit plant care reminders to the local weather."
         }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Urban Agri-Care uses the camera to check your plant's leaves, including the live scan.",
+          "recordAudioAndroid": false
+        }
       ]
     ]
   }

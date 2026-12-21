@@ -5,9 +5,9 @@ import re
 from pathlib import Path
 import os
 from openai import OpenAI
-from typing import Literal, Optional
+from typing import List, Literal, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from dotenv import load_dotenv
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
@@ -20,6 +20,7 @@ from services import (
     DiagnosisUnavailableError,
     InvalidPredictionError,
     LowQualityImageError,
+    NotSureError,
     UnsupportedLeafError,
     diagnose_image,
 )
@@ -27,6 +28,8 @@ from classifier import NOT_A_LEAF_MESSAGE, NOT_SURE_MESSAGE
 from plant_id import identify_plant
 from heatmap import heatmap_for
 from severity import severity_for
+from explain import explanation_for
+import leaf_topic
 
 load_dotenv()
 
@@ -105,10 +108,8 @@ def get_treatment(label: str):
     }
 
 
-@app.post("/diagnose")
-async def diagnose_leaf(
-    file: UploadFile = File(...)
-):
+async def read_upload(file: UploadFile) -> bytes:
+    """The bytes of an uploaded photo, after the type, size and "is it an image" checks."""
     if file.content_type not in ALLOWED_TYPES:
         raise HTTPException(
             status_code=415,
@@ -141,12 +142,35 @@ async def diagnose_leaf(
             status_code=400,
             detail="The uploaded file is not a valid image."
         ) from None
+    return image_bytes
+
+
+def second_opinion(top):
+    """The model's two best guesses, for a photo it was not sure about."""
+    return [
+        {"label": item["label"], "confidence": float(item["confidence"])}
+        for item in (top or [])[:2]
+        if isinstance(item, dict) and isinstance(item.get("label"), str)
+    ]
+
+
+@app.post("/diagnose")
+async def diagnose_leaf(
+    file: UploadFile = File(...)
+):
+    image_bytes = await read_upload(file)
 
     try:
         diagnosis = diagnose_image(image_bytes)
     except UnsupportedLeafError as error:
         # A leaf, but not of a plant we diagnose: try to at least name it.
         return await unsupported_leaf_response(image_bytes, str(error))
+    except NotSureError as error:
+        # Same 422 and message as before; the two best guesses come with it (second opinion).
+        return JSONResponse(
+            status_code=422,
+            content={"detail": str(error), "supported": True, "second_opinion": second_opinion(error.top)},
+        )
     except LowQualityImageError as error:
         raise HTTPException(
             status_code=422,
@@ -177,11 +201,16 @@ async def diagnose_leaf(
     heatmap = await run_in_threadpool(heatmap_for, image_bytes, label)
     # Share of the leaf that looks diseased (None for healthy leaves or if it fails).
     severity = await run_in_threadpool(severity_for, image_bytes, label)
+    # Plain facts about why: where the model looked and whether that is on the spots (explain.py).
+    explanation = await run_in_threadpool(explanation_for, image_bytes, heatmap)
 
     return {
         "success": True,
         "heatmap": heatmap,
         "severity": severity,
+        "explanation": explanation,
+        # The model's best guesses (the first is `label`), for the second opinion card.
+        "top_predictions": second_opinion_list(diagnosis),
         "label": label,
         "confidence": diagnosis["confidence"],
         "model_version": diagnosis["model_version"],
@@ -194,6 +223,47 @@ async def diagnose_leaf(
         )
     }
     
+
+
+def second_opinion_list(diagnosis):
+    top = (diagnosis.get("details") or {}).get("top_predictions") or []
+    return [
+        {"label": item["label"], "confidence": float(item["confidence"])}
+        for item in top[:3]
+        if isinstance(item, dict) and isinstance(item.get("label"), str)
+    ]
+
+
+@app.post("/diagnose/live")
+async def diagnose_live(
+    file: UploadFile = File(...)
+):
+    """Quick answer for the live camera: only the model, no heatmap, severity or Pl@ntNet.
+
+    Always HTTP 200 for a readable photo, with ``status``:
+    ``ok`` (``label``, ``confidence``, ``top_predictions``), ``not_sure`` (``top_predictions``: the
+    two best guesses), ``unsupported``, ``not_leaf`` or ``retake``, plus a ``message`` to show.
+    """
+    image_bytes = await read_upload(file)
+    try:
+        diagnosis = await run_in_threadpool(diagnose_image, image_bytes)
+    except NotSureError as error:
+        return {"status": "not_sure", "message": str(error), "top_predictions": second_opinion(error.top)}
+    except UnsupportedLeafError as error:
+        return {"status": "unsupported", "message": str(error)}
+    except LowQualityImageError as error:
+        return {"status": "not_leaf" if str(error) == NOT_A_LEAF_MESSAGE else "retake", "message": str(error)}
+    except DiagnosisUnavailableError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    except Exception:
+        raise HTTPException(status_code=500, detail="The image could not be processed.") from None
+    return {
+        "status": "ok",
+        "label": diagnosis["label"],
+        "confidence": diagnosis["confidence"],
+        "top_predictions": second_opinion_list(diagnosis),
+        "message": "",
+    }
 
 
 # Names that mean "one of our own crops" (common or scientific).
@@ -300,3 +370,100 @@ async def get_advanced_ai_treatment(request: AIRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"AI API Error: {str(e)}")
 
+
+# --- Leaf chat: questions about one scan, answered from that scan and its care guidance -------------
+
+class ChatTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(max_length=2000)
+
+
+class LeafChatRequest(BaseModel):
+    label: str = Field(min_length=1, max_length=120)
+    question: str = Field(min_length=1, max_length=500)
+    confidence: Optional[float] = Field(default=None, ge=0, le=1)
+    severity: Optional[Literal["mild", "moderate", "severe"]] = None
+    affected_percent: Optional[float] = Field(default=None, ge=0, le=100)
+    # The care guidance the app showed for this scan (quick or AI plan), if any.
+    care_guidance: Optional[str] = Field(default=None, max_length=8000)
+    history: List[ChatTurn] = Field(default_factory=list, max_length=12)
+    language: Optional[Literal["en", "ms"]] = None
+
+
+OFF_TOPIC_TOKEN = "OFF_TOPIC"
+
+
+def readable_label(label):
+    crop, _, condition = label.partition("___")
+    crop = crop.replace(",_bell", " bell").replace("_", " ").strip()
+    condition = condition.replace("_", " ").strip() or label
+    return f"{crop} {condition}".strip() if condition.lower() != "healthy" else f"healthy {crop}"
+
+
+def treatment_text(label):
+    record = load_treatments().get(label) or {}
+    parts = [record.get("description", "")]
+    if record.get("quick_fixes"):
+        parts.append("Quick fixes: " + " ".join(f"- {x}" for x in record["quick_fixes"]))
+    if record.get("prevention"):
+        parts.append("Prevention: " + " ".join(f"- {x}" for x in record["prevention"]))
+    return "\n".join(p for p in parts if p)
+
+
+def chat_system_prompt(request: LeafChatRequest):
+    facts = [f"Diagnosis from the leaf photo: {readable_label(request.label)} (label {request.label})."]
+    if request.confidence is not None:
+        facts.append(f"Model confidence: {round(request.confidence * 100)}%.")
+    if request.severity:
+        share = f", about {round(request.affected_percent)}% of the leaf affected" if request.affected_percent is not None else ""
+        facts.append(f"Severity: {request.severity}{share}.")
+    knowledge = treatment_text(request.label)
+    guidance = (request.care_guidance or "").strip()
+    return (
+        "You are the leaf assistant of the Urban Agri-Care app. You answer questions about ONE leaf scan only.\n"
+        "Scope: this leaf's diagnosis, its symptoms, what causes it, how it spreads, the care and treatment steps, "
+        "prevention, how to check whether the leaf is recovering, and how to take a better photo for a rescan.\n"
+        "Rules:\n"
+        f"1. If the question is about anything else, reply with exactly {OFF_TOPIC_TOKEN} and nothing more. "
+        "That includes the fruit, tubers or grain, harvesting, whether anything is safe to eat, cooking, recipes, "
+        "other plants' problems not shown in this scan, and topics unrelated to plants.\n"
+        "2. The model only analyses leaves. Never claim anything about fruit or about parts of the plant the photo "
+        "does not show.\n"
+        "3. Base every answer only on the scan facts and the care guidance below. If they do not cover the question, "
+        "say you are not sure and suggest a local agriculture officer. Do not invent products, doses or numbers.\n"
+        "4. Keep answers short for a phone: at most 5 short sentences or bullets. No tables.\n"
+        + LANGUAGE_RULES.get(request.language or "en", " Answer in English.") + "\n\n"
+        "Scan facts:\n" + "\n".join(facts) + "\n\n"
+        "Care guidance from the app's knowledge base:\n" + (knowledge or "(none)") + "\n\n"
+        "Care guidance shown to the user for this scan:\n" + (guidance[:6000] or "(none)")
+    )
+
+
+@app.post("/leaf-chat")
+async def leaf_chat(request: LeafChatRequest):
+    """Answer one question about a leaf scan, or politely refuse an off-topic one.
+
+    Returns ``answer``, ``on_topic`` and ``reason`` (``fruit`` or ``off_topic`` when refused).
+    Questions about fruit, harvest, eating or cooking are refused without calling the AI.
+    """
+    language = request.language or "en"
+    kind = leaf_topic.classify(request.question)
+    if kind in ("fruit", "off_topic"):
+        return {"answer": leaf_topic.refusal(kind, language), "on_topic": False, "reason": kind}
+
+    messages = [{"role": "system", "content": chat_system_prompt(request)}]
+    messages += [{"role": turn.role, "content": turn.content} for turn in request.history[-8:]]
+    messages.append({"role": "user", "content": request.question})
+    try:
+        response = await run_in_threadpool(
+            lambda: client.chat.completions.create(
+                model="openai/gpt-oss-20b", messages=messages, temperature=0.3, max_tokens=700
+            )
+        )
+        answer = (response.choices[0].message.content or "").strip()
+    except Exception as error:
+        raise HTTPException(status_code=503, detail=f"Leaf chat is not available right now: {error}") from None
+
+    if not answer or answer.strip().strip(".").upper().startswith(OFF_TOPIC_TOKEN):
+        return {"answer": leaf_topic.refusal("off_topic", language), "on_topic": False, "reason": "off_topic"}
+    return {"answer": answer, "on_topic": True, "reason": None}

@@ -1,3 +1,5 @@
+import type { Candidate } from '../../types/models';
+
 export type ApiErrorCode = 'configuration' | 'timeout' | 'network' | 'missing' | 'image' | 'unavailable' | 'server' | 'http' | 'non-json' | 'format' | 'cancelled';
 /** A leaf outside the supported crops, named by the backend (Pl@ntNet). Name only: no diagnosis, care or saving. */
 export type OtherPlant = {
@@ -9,7 +11,23 @@ export type OtherPlant = {
 };
 
 export class ApiError extends Error {
-  constructor(public code: ApiErrorCode, message: string, public status?: number, public plant?: OtherPlant) { super(message); }
+  constructor(public code: ApiErrorCode, message: string, public status?: number, public plant?: OtherPlant, public candidates?: Candidate[]) { super(message); }
+}
+
+const isCandidate = (value: unknown): value is Candidate => !!value && typeof value === 'object'
+  && typeof (value as Candidate).label === 'string' && !!(value as Candidate).label.trim()
+  && typeof (value as Candidate).confidence === 'number' && (value as Candidate).confidence >= 0 && (value as Candidate).confidence <= 1;
+/** A list of { label, confidence } guesses (best first); anything malformed is left out. */
+export function adaptCandidates(value: unknown, max = 3): Candidate[] {
+  return (Array.isArray(value) ? value : []).filter(isCandidate).slice(0, max).map((c) => ({ label: c.label.trim(), confidence: c.confidence }));
+}
+
+/** The model's two best guesses the backend adds to a 422 when it was not sure (second opinion). */
+export function errorCandidates(raw: string): Candidate[] | undefined {
+  try {
+    const list = adaptCandidates((JSON.parse(raw) as { second_opinion?: unknown }).second_opinion, 2);
+    return list.length ? list : undefined;
+  } catch { return undefined; }
 }
 
 /** The `plant` the backend adds to a 422 when it could name a leaf it does not diagnose. */
@@ -43,9 +61,9 @@ export function errorDetail(raw: string): string | undefined {
 }
 
 /** Maps a failed backend status to an error code. 400/413/415/422 are about the uploaded image. */
-export function errorForStatus(status: number, detail?: string, plant?: OtherPlant): ApiError {
+export function errorForStatus(status: number, detail?: string, plant?: OtherPlant, candidates?: Candidate[]): ApiError {
   if (status === 404) return new ApiError('missing', detail ?? 'No matching record was found.', 404);
-  if ([400, 413, 415, 422].includes(status)) return new ApiError('image', detail ?? 'The photo could not be analysed.', status, status === 422 ? plant : undefined);
+  if ([400, 413, 415, 422].includes(status)) return new ApiError('image', detail ?? 'The photo could not be analysed.', status, status === 422 ? plant : undefined, status === 422 ? candidates : undefined);
   if (status === 503) return new ApiError('unavailable', detail ?? 'The service is not available right now.', 503);
   return new ApiError(status >= 500 ? 'server' : 'http', detail ?? `Backend returned HTTP ${status}.`, status);
 }
@@ -83,7 +101,7 @@ export async function requestJson(path: string, init: RequestInit = {}, signal?:
   try {
     const response = await fetch(`${apiBaseUrl}${path}`, { ...init, signal: controller.signal });
     const raw = await response.text();
-    if (!response.ok) throw errorForStatus(response.status, errorDetail(raw), errorPlant(raw));
+    if (!response.ok) throw errorForStatus(response.status, errorDetail(raw), errorPlant(raw), errorCandidates(raw));
     try { return JSON.parse(raw); } catch { throw new ApiError('non-json', 'Backend returned a non-JSON response.'); }
   } catch (error) {
     // A photo the backend turned away (not a leaf, another plant…) is an answer, not a failure: don't log it as an error.

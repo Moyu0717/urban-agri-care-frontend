@@ -119,6 +119,12 @@ import { removeJournalEntry, removePlantData } from '../services/storage/planUpd
 import { useDeleteScan, useUndoableDelete } from '../services/storage/useUndoableDelete';
 import { useThemeVersion } from '../useThemeVersion';
 import { exportPlantReport } from '../services/report/export';
+import HealthRing, { bandColour } from '../components/HealthRing';
+import { RecoveryCard } from '../components/InsightCards';
+import { plantHealthScore, recoveryTimeline } from '../services/insight/health';
+import { L } from '../services/insight/text';
+
+const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 type TimelineFilter = 'all' | 'diagnosis' | 'photo' | 'observation' | 'note';
 const FILTERS: { key: TimelineFilter; label: string; icon: IconName }[] = [
@@ -240,6 +246,8 @@ export default function Journal() {
         <Chip icon="document-text-outline" label={exporting ? 'Making PDF…' : 'PDF report'} active={exporting} onPress={() => void exportReport()} />
       </View>
     </View>
+    <HealthCard data={data} plantId={plantId} />
+    {diagnoses.length ? <RecoveryCard recovery={recoveryTimeline(data.diagnoses, plantId)} /> : null}
     <Notice message={message} onClear={() => setMessage('')} />
     <InputAction placeholder="Write a note" value={note} onChangeText={setNote} action="Save" onAction={() => void saveNote()} multiline />
     <SectionTitle title="Timeline" />
@@ -308,4 +316,31 @@ const s = themed(() => StyleSheet.create({
   pairRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
   pairLabel: { color: theme.muted, fontFamily: font.medium, fontSize: type.caption, textAlign: 'center', marginTop: 4 },
   detailText: { fontFamily: font.regular, fontSize: type.body, color: theme.text, lineHeight: lineHeight(type.body), marginBottom: 4 },
+}));
+
+/** Leaf health score: one 0-100 ring for the plant, from its scans, severity and care streak. */
+function HealthCard({ data, plantId }: { data: Parameters<typeof plantHealthScore>[0]; plantId: string }) {
+  const health = plantHealthScore(data, plantId, localDay());
+  const row = (label: string, value: number, max: number) => <View key={label} style={hs.row}><Text style={hs.rowLabel}>{label}</Text><View style={hs.track}><View style={[hs.fill, { width: `${Math.round((value / max) * 100)}%`, backgroundColor: health ? bandColour(health.band) : theme.border }]} /></View><Text style={hs.rowValue}>{value}/{max}</Text></View>;
+  if (!health) return <View style={hs.card}><Icon name="pulse-outline" size={22} /><Text style={[hs.rowLabel, { flex: 1 }]}>{L('Scan this plant to get its leaf health score.', 'Imbas pokok ini untuk mendapat skor kesihatan daunnya.')}</Text></View>;
+  return <View style={hs.card}>
+    <HealthRing score={health.score} band={health.band} label={health.label} size={112} />
+    <View style={{ flex: 1, gap: 6 }}>
+      <Text style={hs.title}>{L('Leaf health score', 'Skor kesihatan daun')}</Text>
+      {row(L('Leaf', 'Daun'), health.leaf, 50)}
+      {row(L('Trend', 'Arah'), health.trend, 20)}
+      {row(L('Care', 'Rawatan'), health.care, 30)}
+      {health.stale ? <Text style={hs.note}>{L(`-${health.stale}: last scan is old, rescan soon`, `-${health.stale}: imbasan terakhir sudah lama, imbas semula`)}</Text> : null}
+    </View>
+  </View>;
+}
+const hs = themed(() => StyleSheet.create({
+  card: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: theme.surface, borderRadius: 20, padding: 14, marginBottom: 14, ...shadow },
+  title: { fontFamily: font.bold, fontSize: type.body, color: theme.text },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  rowLabel: { width: 58, fontFamily: font.regular, fontSize: type.caption, color: theme.muted },
+  track: { flex: 1, height: 6, borderRadius: 3, backgroundColor: theme.surfaceAlt, overflow: 'hidden' },
+  fill: { height: 6, borderRadius: 3 },
+  rowValue: { width: 40, textAlign: 'right', fontFamily: font.semibold, fontSize: type.caption, color: theme.text },
+  note: { fontFamily: font.regular, fontSize: type.caption, color: theme.muted },
 }));

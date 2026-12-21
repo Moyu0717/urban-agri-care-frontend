@@ -1,6 +1,6 @@
 import { isHealthyLabel, parseLabel } from '../../data/labels';
-import type { Diagnosis, DiagnosisStatus, Guidance, Severity } from '../../types/models';
-import { ApiError, requestJson } from './client';
+import type { Candidate, Diagnosis, DiagnosisStatus, Explanation, Guidance, Severity } from '../../types/models';
+import { ApiError, adaptCandidates, requestJson } from './client';
 import { buildMultipartFile } from './multipart';
 import { readPhotoAsJpeg } from './nativePhoto';
 import { quickGuidance, treatmentMarkdown } from './guidance';
@@ -9,7 +9,21 @@ import { adaptSeverity } from '../care/severity';
 /** Below this confidence the result is shown as Uncertain instead of a firm answer. */
 export const UNCERTAIN_BELOW = 0.6;
 
-export type DiagnoseResult = { label: string; confidence: number; modelVersion?: string; treatment?: unknown; treatmentAvailable: boolean; heatmap?: string; severity?: Severity };
+export type DiagnoseResult = { label: string; confidence: number; modelVersion?: string; treatment?: unknown; treatmentAvailable: boolean; heatmap?: string; severity?: Severity; alternatives?: Candidate[]; explanation?: Explanation };
+
+const focusAreas = ['top-left', 'top', 'top-right', 'left', 'center', 'right', 'bottom-left', 'bottom', 'bottom-right'] as const;
+const percent = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100 ? value : undefined);
+/** The `explanation` facts of a /diagnose answer (explain.py), when they are well formed. */
+export function adaptExplanation(value: unknown): Explanation | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const data = value as Record<string, unknown>;
+  const area = focusAreas.find((item) => item === data.focus_area);
+  const spread = data.focus_spread === 'focused' || data.focus_spread === 'medium' || data.focus_spread === 'wide' ? data.focus_spread : undefined;
+  if (!area || !spread) return undefined;
+  const colour = data.symptom_colour === 'yellow' || data.symptom_colour === 'brown' || data.symptom_colour === 'dark' ? data.symptom_colour : undefined;
+  const onLeaf = percent(data.on_leaf_percent); const onSymptoms = percent(data.on_symptoms_percent);
+  return { focusArea: area, focusSpread: spread, ...(onLeaf !== undefined ? { onLeafPercent: onLeaf } : {}), ...(onSymptoms !== undefined ? { onSymptomsPercent: onSymptoms } : {}), ...(colour ? { symptomColour: colour } : {}) };
+}
 
 /** The Grad-CAM picture of a /diagnose answer (`heatmap.image`), when it is a JPEG or PNG data URL. */
 export function heatmapImage(value: unknown): string | undefined {
@@ -31,6 +45,8 @@ export function adaptDiagnosis(value: unknown): DiagnoseResult {
     treatmentAvailable: data.treatment_available === true && !!data.treatment,
     heatmap: heatmapImage(data.heatmap),
     severity: adaptSeverity(data.severity),
+    alternatives: adaptCandidates(data.top_predictions).filter((item) => item.label !== data.label),
+    explanation: adaptExplanation(data.explanation),
   };
 }
 
@@ -42,7 +58,7 @@ export function statusFor(label: string, confidence: number): DiagnosisStatus {
 /** Builds the stored diagnosis, plus the quick guidance when the response already carried the treatment record. */
 export function toDiagnosis(result: DiagnoseResult, id: string, photoUri: string, createdAt = new Date().toISOString()): { diagnosis: Diagnosis; guidance?: Guidance } {
   const { crop, condition } = parseLabel(result.label);
-  const diagnosis: Diagnosis = { id, label: result.label, crop, condition, status: statusFor(result.label, result.confidence), confidence: result.confidence, createdAt, isMock: false, photoUri, ...(result.heatmap ? { heatmap: result.heatmap } : {}), ...(result.severity ? { severity: result.severity } : {}) };
+  const diagnosis: Diagnosis = { id, label: result.label, crop, condition, status: statusFor(result.label, result.confidence), confidence: result.confidence, createdAt, isMock: false, photoUri, ...(result.heatmap ? { heatmap: result.heatmap } : {}), ...(result.severity ? { severity: result.severity } : {}), ...(result.alternatives?.length ? { alternatives: result.alternatives } : {}), ...(result.explanation ? { explanation: result.explanation } : {}) };
   let guidance: Guidance | undefined;
   if (result.treatmentAvailable) {
     try { guidance = quickGuidance(diagnosis, treatmentMarkdown(result.treatment)); } catch { guidance = undefined; } // fall back to GET /treatments on the result screen
@@ -71,6 +87,11 @@ export const mimeFor = (uri: string) => mimeTypes[uri.split('?')[0].split('.').p
 
 export async function diagnosePhoto(uri: string, signal?: AbortSignal): Promise<DiagnoseResult> {
   const timeout = Number(process.env.EXPO_PUBLIC_DIAGNOSE_TIMEOUT_MS) > 0 ? Number(process.env.EXPO_PUBLIC_DIAGNOSE_TIMEOUT_MS) : 30000;
+  return adaptDiagnosis(await uploadPhoto('/diagnose', uri, signal, timeout));
+}
+
+/** POSTs the photo as multipart field `file` to `path` and returns the parsed JSON answer. */
+async function uploadPhoto(path: string, uri: string, signal: AbortSignal | undefined, timeout: number): Promise<unknown> {
   if (typeof document === 'undefined') {
     // Android/iOS: re-encode to a plain JPEG, max 1024px wide (gallery photos can be HEIC/AVIF/WebP/PNG or huge).
     // Expo SDK 58's global fetch (expo/fetch) can't send React Native { uri } parts or RN Blobs, so read the JPEG's
@@ -78,7 +99,7 @@ export async function diagnosePhoto(uri: string, signal?: AbortSignal): Promise<
     const bytes = await readPhotoAsJpeg(uri);
     if (!bytes.length) throw new ApiError('image', 'The photo could not be read. Try another photo.');
     const { body, contentType } = buildMultipartFile('file', bytes, 'leaf.jpg', 'image/jpeg');
-    return adaptDiagnosis(await requestJson('/diagnose', { method: 'POST', headers: { 'Content-Type': contentType }, body }, signal, timeout));
+    return requestJson(path, { method: 'POST', headers: { 'Content-Type': contentType }, body }, signal, timeout);
   }
   const form = new FormData();
   const fileResponse = await fetch(uri);
@@ -91,5 +112,28 @@ export async function diagnosePhoto(uri: string, signal?: AbortSignal): Promise<
 
   const blob = new Blob([rawBlob], { type: finalType });
   form.append('file', blob, `leaf.${ext}`);
-  return adaptDiagnosis(await requestJson('/diagnose', { method: 'POST', body: form }, signal, timeout));
+  return requestJson(path, { method: 'POST', body: form }, signal, timeout);
+}
+
+/** What the live camera shows: a quick answer, or why there is none (not a leaf, not sure…). */
+export type LiveStatus = 'ok' | 'not_sure' | 'unsupported' | 'not_leaf' | 'retake';
+export type LiveResult = { status: LiveStatus; label?: string; confidence?: number; candidates: Candidate[]; message: string };
+
+/** POST /diagnose/live → { status, label?, confidence?, top_predictions?, message }. */
+export function adaptLive(value: unknown): LiveResult {
+  if (!value || typeof value !== 'object') throw new ApiError('format', 'Live response must be an object.');
+  const data = value as Record<string, unknown>;
+  const statuses: LiveStatus[] = ['ok', 'not_sure', 'unsupported', 'not_leaf', 'retake'];
+  const status = statuses.find((item) => item === data.status);
+  if (!status) throw new ApiError('format', 'Live response has no known status.');
+  const candidates = adaptCandidates(data.top_predictions);
+  const message = typeof data.message === 'string' ? data.message : '';
+  if (status !== 'ok') return { status, candidates, message };
+  if (typeof data.label !== 'string' || !data.label.trim() || typeof data.confidence !== 'number' || data.confidence < 0 || data.confidence > 1) throw new ApiError('format', 'Live response has no label.');
+  return { status, label: data.label.trim(), confidence: data.confidence, candidates, message };
+}
+
+/** One live camera frame. Short timeout: a slow frame is simply skipped. */
+export async function diagnoseLive(uri: string, signal?: AbortSignal): Promise<LiveResult> {
+  return adaptLive(await uploadPhoto('/diagnose/live', uri, signal, 8000));
 }

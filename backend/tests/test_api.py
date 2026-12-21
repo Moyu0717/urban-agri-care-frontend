@@ -273,3 +273,156 @@ def test_ask_ai_can_answer_in_malay(monkeypatch):
     assert client.post("/ask-ai", json={"disease_name": "Tomato Early blight"}).status_code == 200
     assert "Bahasa Melayu" not in seen["system"]
     assert client.post("/ask-ai", json={"disease_name": "x", "language": "fr"}).status_code == 422
+
+
+# --- AI explains itself (explain.py) --------------------------------------------
+
+import explain  # noqa: E402
+
+
+def test_diagnosis_carries_an_explanation():
+    body = post(LEAF.read_bytes()).json()
+    e = body["explanation"]
+    assert e["focus_area"] in {"top-left", "top", "top-right", "left", "center", "right",
+                               "bottom-left", "bottom", "bottom-right"}
+    assert e["focus_spread"] in ("focused", "medium", "wide")
+    assert 0 <= e["on_leaf_percent"] <= 100 and 0 <= e["on_symptoms_percent"] <= 100
+    assert e["symptom_colour"] in (None, "yellow", "brown", "dark")
+
+
+def test_explanation_sees_focus_on_the_spots():
+    # Brown squares sit in the upper-left of the leaf; a grid that looks there is "on the symptoms".
+    grid = [[0.0] * 7 for _ in range(7)]
+    grid[2][2] = 1.0
+    grid[2][3] = 0.8
+    facts = explain.explain(_leaf(4), grid)
+    assert facts["focus_area"] == "top-left"
+    assert facts["focus_spread"] == "focused"
+    assert facts["on_symptoms_percent"] > 50 and facts["symptom_colour"] == "brown"
+    clean = explain.explain(_leaf(0), grid)
+    assert clean["on_symptoms_percent"] < 20 and clean["symptom_colour"] is None
+
+
+def test_explanation_areas_and_failures():
+    assert explain._area(0, 0, 7) == "top-left" and explain._area(3, 3, 7) == "center"
+    assert explain._area(6, 3, 7) == "bottom" and explain._area(3, 6, 7) == "right"
+    assert explain.explanation_for(_leaf(2), None) is None
+    assert explain.explanation_for(b"not an image", {"grid": [[1.0]]}) is None
+    assert explain.explain(_leaf(2), [[0.0, 0.0], [0.0, 0.0]]) is None
+
+
+# --- Second opinion: the two best guesses when the model is not sure -------------
+
+def test_not_sure_photo_comes_with_two_guesses(monkeypatch):
+    def not_sure(_):
+        raise classifier.NotSureError(classifier.NOT_SURE_MESSAGE, [
+            {"label": "Tomato___Early_blight", "confidence": 0.41},
+            {"label": "Tomato___Target_Spot", "confidence": 0.33},
+            {"label": "Tomato___healthy", "confidence": 0.1}])
+    monkeypatch.setattr(main, "diagnose_image", not_sure)
+    r = post(jpeg())
+    assert r.status_code == 422 and r.json()["detail"] == classifier.NOT_SURE_MESSAGE
+    assert [g["label"] for g in r.json()["second_opinion"]] == ["Tomato___Early_blight", "Tomato___Target_Spot"]
+
+
+def test_diagnosis_lists_top_predictions():
+    body = post(LEAF.read_bytes()).json()
+    top = body["top_predictions"]
+    assert top[0]["label"] == body["label"] and 1 <= len(top) <= 3
+    assert all(0 <= g["confidence"] <= 1 for g in top)
+
+
+# --- Live camera scan ------------------------------------------------------------
+
+def live(data):
+    return client.post("/diagnose/live", files={"file": ("leaf.jpg", data, "image/jpeg")})
+
+
+def test_live_scan_answers_quickly_with_a_status():
+    r = live(LEAF.read_bytes())
+    assert r.status_code == 200
+    body = r.json()
+    assert body["status"] == "ok" and body["label"] == "Tomato___Early_blight"
+    assert "heatmap" not in body and "treatment" not in body
+    assert live(b"").status_code == 400
+
+
+def test_live_scan_statuses(monkeypatch):
+    def raises(error):
+        def run(_):
+            raise error
+        return run
+    cases = [
+        (classifier.NotSureError(classifier.NOT_SURE_MESSAGE, [{"label": "Rice___Brown_Spot", "confidence": 0.4}]), "not_sure"),
+        (classifier.UnsupportedLeafError(classifier.UNSUPPORTED_LEAF_MESSAGE), "unsupported"),
+        (classifier.LowQualityImageError(classifier.NOT_A_LEAF_MESSAGE), "not_leaf"),
+        (classifier.LowQualityImageError("The uploaded image is empty."), "retake"),
+    ]
+    for error, status in cases:
+        monkeypatch.setattr(main, "diagnose_image", raises(error))
+        r = live(jpeg())
+        assert r.status_code == 200 and r.json()["status"] == status, status
+
+
+# --- Leaf chat: on-topic questions only -------------------------------------------
+
+import leaf_topic  # noqa: E402
+
+
+class FakeChat:
+    def __init__(self, answer="Remove the spotted leaves and keep them dry."):
+        self.answer = answer
+        self.calls = []
+
+    def create(self, **kw):
+        self.calls.append(kw)
+        msg = type("M", (), {"content": self.answer})
+        return type("R", (), {"choices": [type("C", (), {"message": msg})]})
+
+
+def chat(question, **extra):
+    return client.post("/leaf-chat", json={"label": "Tomato___Early_blight", "question": question, **extra})
+
+
+def test_leaf_chat_answers_on_topic_questions_from_the_scan(monkeypatch):
+    fake = FakeChat()
+    monkeypatch.setattr(main.client.chat, "completions", fake)
+    r = chat("How fast does it spread to my other plants?", confidence=0.91, severity="moderate", affected_percent=14.2,
+             care_guidance="## Quick fixes\n- Water at the base.")
+    assert r.status_code == 200 and r.json()["on_topic"] is True
+    assert r.json()["answer"].startswith("Remove the spotted leaves")
+    system = fake.calls[0]["messages"][0]["content"]
+    assert "Tomato Early blight" in system and "moderate" in system and "Water at the base." in system
+    assert "OFF_TOPIC" in system and "fruit" in system
+    assert TREATMENTS["Tomato___Early_blight"]["quick_fixes"][0] in system
+
+
+def test_leaf_chat_refuses_fruit_and_eating_without_asking_the_ai(monkeypatch):
+    fake = FakeChat()
+    monkeypatch.setattr(main.client.chat, "completions", fake)
+    for q in ["Can I still eat the tomatoes?", "Is the fruit safe?", "When can I harvest?",
+              "Boleh saya makan buah tomato ini?", "How do I cook these leaves?"]:
+        r = chat(q)
+        assert r.status_code == 200 and r.json()["on_topic"] is False and r.json()["reason"] == "fruit", q
+        assert "leaves, not fruit" in r.json()["answer"]
+    assert fake.calls == []
+    assert "bukan buah" in chat("Boleh makan buah ini?", language="ms").json()["answer"]
+
+
+def test_leaf_chat_refuses_other_topics(monkeypatch):
+    fake = FakeChat()
+    monkeypatch.setattr(main.client.chat, "completions", fake)
+    r = chat("Who is the president of America?")
+    assert r.json()["on_topic"] is False and r.json()["reason"] == "off_topic" and fake.calls == []
+    # Unclear questions go to the AI, which answers OFF_TOPIC when they are not about the leaf.
+    monkeypatch.setattr(main.client.chat, "completions", FakeChat("OFF_TOPIC"))
+    r = chat("Tell me something fun", language="ms")
+    assert r.json()["on_topic"] is False and r.json()["answer"].startswith("Maaf")
+
+
+def test_leaf_chat_keeps_pest_questions():
+    assert leaf_topic.classify("What is eating my leaves?") == "on_topic"
+    assert leaf_topic.classify("Ulat makan daun saya, apa patut buat?") == "on_topic"
+    assert leaf_topic.classify("Is it safe to eat the leaves?") == "fruit"
+    assert leaf_topic.classify("Kenapa daun jadi kuning?") == "on_topic"
+    assert chat("x" * 501).status_code == 422

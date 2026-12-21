@@ -1,0 +1,1256 @@
+diff --git a/app.json b/app.json
+index 0bd570c..6a2c3bf 100755
+--- a/app.json
++++ b/app.json
+@@ -2,6 +2,7 @@
+   "expo": {
+     "name": "Urban Agri-Care",
+     "slug": "urban-agri-care-mobile",
++    "scheme": "urban-agri-care-mobile",
+     "version": "1.0.0",
+     "orientation": "portrait",
+     "icon": "./assets/icon.png",
+diff --git a/src/app/gallery.tsx b/src/app/gallery.tsx
+index 8f5e27f..ff596ec 100755
+--- a/src/app/gallery.tsx
++++ b/src/app/gallery.tsx
+@@ -4,24 +4,33 @@ import { router } from 'expo-router';
+ import PersistedPhoto from '../components/PersistedPhoto';
+ import { Button, Choice, Icon, Page, Pill, ui } from '../components/Ui';
+ import { useLocalStore } from '../services/storage/LocalStore';
+-import type { JournalEntry } from '../types/models';
++import { effective } from '../services/feedback/corrections';
+ import { font, theme, type, lineHeight } from '../theme';
+ import { formatDateTime, formatDate, LOCALE } from '../utils/dates';
+ 
++type Photo = { id: string; photoUri: string; createdAt: string; plantId?: string; scan?: { id: string; crop: string; condition: string } };
++
+ export default function Gallery() {
+   const { data } = useLocalStore();
+   const [plantId, setPlantId] = useState('all');
+-  const [open, setOpen] = useState<JournalEntry | null>(null);
+-  const photos = data.journal.filter((entry) => entry.photoUri && (plantId === 'all' || entry.plantId === plantId)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+-  const plantName = (id: string) => data.plants.find((plant) => plant.id === id)?.name ?? 'Plant';
++  const [open, setOpen] = useState<Photo | null>(null);
++  // Journal photos plus the photo of every scan (scans not linked to a plant are listed by crop).
++  const all: Photo[] = [
++    ...data.journal.filter((entry) => entry.photoUri).map((entry) => ({ id: entry.id, photoUri: entry.photoUri!, createdAt: entry.createdAt, plantId: entry.plantId })),
++    ...data.diagnoses.filter((item) => item.photoUri && !data.journal.some((entry) => entry.photoUri === item.photoUri)).map(effective)
++      .map((item) => ({ id: item.id, photoUri: item.photoUri!, createdAt: item.createdAt, plantId: item.plantId, scan: { id: item.id, crop: item.crop, condition: item.condition } })),
++  ];
++  const photos = all.filter((photo) => plantId === 'all' || photo.plantId === plantId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
++  const plantName = (id?: string) => data.plants.find((plant) => plant.id === id)?.name ?? 'Plant';
++  const tagFor = (photo: Photo) => (photo.plantId ? plantName(photo.plantId) : photo.scan?.crop ?? 'Plant');
+   // Group by month, newest first.
+-  const months: { key: string; label: string; items: JournalEntry[] }[] = [];
++  const months: { key: string; label: string; items: Photo[] }[] = [];
+   photos.forEach((photo) => {
+     const d = new Date(photo.createdAt); const key = `${d.getFullYear()}-${d.getMonth()}`;
+     const group = months.find((m) => m.key === key);
+     if (group) group.items.push(photo); else months.push({ key, label: d.toLocaleDateString(LOCALE, { month: 'long', year: 'numeric' }), items: [photo] });
+   });
+-  const withPhotos = data.plants.filter((plant) => data.journal.some((entry) => entry.plantId === plant.id && entry.photoUri));
++  const withPhotos = data.plants.filter((plant) => all.some((photo) => photo.plantId === plant.id));
+ 
+   return <Page title="Gallery" back>
+     {withPhotos.length > 1 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filters}>
+@@ -30,21 +39,22 @@ export default function Gallery() {
+     </ScrollView> : null}
+     {months.length ? months.map((month) => <View key={month.key} style={{ marginBottom: 12 }}>
+       <Text style={[ui.label, { marginBottom: 10 }]}>{month.label}</Text>
+-      <View style={s.grid}>{month.items.map((photo) => <Pressable key={photo.id} accessibilityRole="imagebutton" accessibilityLabel={`${plantName(photo.plantId)}, ${formatDate(photo.createdAt)}`} onPress={() => setOpen(photo)} style={({ pressed }) => [s.tile, pressed && { opacity: 0.75 }]}>
+-        <PersistedPhoto uri={photo.photoUri!} height={110} cover />
+-        {plantId === 'all' ? <View style={s.tag}><Text style={s.tagText} numberOfLines={1}>{plantName(photo.plantId)}</Text></View> : null}
++      <View style={s.grid}>{month.items.map((photo) => <Pressable key={photo.id} accessibilityRole="imagebutton" accessibilityLabel={`${tagFor(photo)}, ${formatDate(photo.createdAt)}`} onPress={() => setOpen(photo)} style={({ pressed }) => [s.tile, pressed && { opacity: 0.75 }]}>
++        <PersistedPhoto uri={photo.photoUri} height={110} cover />
++        {plantId === 'all' ? <View style={s.tag}><Text style={s.tagText} numberOfLines={1}>{tagFor(photo)}</Text></View> : null}
+       </Pressable>)}</View>
+     </View>) : <View style={s.empty}><Icon name="images-outline" size={30} color={theme.sage} /><Text style={s.emptyText}>No photos yet.</Text>{data.plants.length ? <Button label="Open Journal" icon="leaf-outline" onPress={() => router.push('/journal')} outline /> : null}</View>}
+ 
+     <Modal visible={!!open} transparent animationType="fade" onRequestClose={() => setOpen(null)}>
+       <Pressable style={s.backdrop} onPress={() => setOpen(null)} accessibilityLabel="Close photo">
+         {open ? <Pressable style={s.viewer} onPress={() => {}}>
+-          <PersistedPhoto uri={open.photoUri!} height={360} />
++          <PersistedPhoto uri={open.photoUri} height={360} />
+           <View style={s.viewerInfo}>
+-            <View style={{ flex: 1 }}><Text style={ui.serifMedium}>{plantName(open.plantId)}</Text><Text style={s.viewerDate}>{formatDateTime(open.createdAt)}</Text></View>
+-            <Pill label="Journal photo" tone="neutral" icon="camera-outline" />
++            <View style={{ flex: 1 }}><Text style={ui.serifMedium}>{tagFor(open)}</Text><Text style={s.viewerDate}>{open.scan ? `${open.scan.condition} · ` : ''}{formatDateTime(open.createdAt)}</Text></View>
++            <Pill label={open.scan ? 'Scan photo' : 'Journal photo'} tone="neutral" icon={open.scan ? 'scan-outline' : 'camera-outline'} />
+           </View>
+-          <Button label="Open Plant Journal" icon="leaf-outline" onPress={() => { const id = open.plantId; setOpen(null); router.push({ pathname: '/journal', params: { plantId: id } }); }} />
++          {open.scan ? <Button label="Open Result" icon="document-text-outline" onPress={() => { const id = open.scan!.id; setOpen(null); router.push({ pathname: '/result', params: { id, view: '1' } }); }} /> : null}
++          {open.plantId ? <Button label="Open Plant Journal" icon="leaf-outline" outline={!!open.scan} onPress={() => { const id = open.plantId; setOpen(null); router.push({ pathname: '/journal', params: { plantId: id } }); }} /> : null}
+           <Button label="Close" outline onPress={() => setOpen(null)} />
+         </Pressable> : null}
+       </Pressable>
+diff --git a/src/app/history.tsx b/src/app/history.tsx
+index fcace6c..dee7569 100755
+--- a/src/app/history.tsx
++++ b/src/app/history.tsx
+@@ -1,7 +1,82 @@
++// import { useState } from 'react';
++// import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
++// import { router } from 'expo-router';
++// import { Choice, Icon, Info, Page, Row } from '../components/Ui';
++// import { useLocalStore } from '../services/storage/LocalStore';
++// import type { Diagnosis } from '../types/models';
++// import { font, shadow, statusColors, theme, type } from '../theme';
++// import { formatWhen } from '../utils/dates';
++// import { cropLabels } from '../data/labels';
++// import { cropIcon } from '../utils/crops';
++// import { effective } from '../services/feedback/corrections';
++// import { Dialog, useToast } from '../components/Motion';
++
++// type Filter = 'All' | Diagnosis['status'];
++// const filters: Filter[] = ['All', 'Unhealthy', 'Healthy', 'Uncertain'];
++
++// export default function History() {
++//   const { data, update } = useLocalStore();
++//   const toast = useToast();
++//   const [deleting, setDeleting] = useState<Diagnosis | null>(null);
++//   const remove = async () => {
++//     if (!deleting) return;
++//     const target = deleting; setDeleting(null);
++//     try { await update((old) => ({ ...old, diagnoses: old.diagnoses.filter((item) => item.id !== target.id), guidance: old.guidance.filter((item) => item.diagnosisId !== target.id) })); toast('Deleted', 'trash'); }
++//     catch { toast('Could not delete', 'alert-circle'); }
++//   };
++//   const [filter, setFilter] = useState<Filter>('All');
++//   const [crop, setCrop] = useState('all');
++//   const [query, setQuery] = useState('');
++//   const q = query.trim().toLowerCase();
++//   const all = data.diagnoses.map(effective).reverse();
++//   // Every plant the model knows, plus any other crop that shows up in saved scans.
++//   const crops = [...new Set([...Object.keys(cropLabels), ...all.map((item) => item.crop)])];
++//   const count = (name: string) => all.filter((item) => item.crop === name).length;
++//   const plantName = (id?: string) => data.plants.find((item) => item.id === id)?.name ?? '';
++//   const list = all.filter((item) => (filter === 'All' || item.status === filter) && (crop === 'all' || item.crop === crop)
++//     && (!q || [item.crop, item.condition, plantName(item.plantId)].some((text) => text.toLowerCase().includes(q))));
++//   return <Page title="All Diagnoses" tab="history">
++//     <View style={s.search}>
++//       <Icon name="search-outline" size={17} color={theme.muted} />
++//       <TextInput style={s.searchInput} placeholder="Search" placeholderTextColor={theme.muted} value={query} onChangeText={setQuery} accessibilityLabel="Search diagnoses" />
++//       {query ? <Pressable accessibilityLabel="Clear search" onPress={() => setQuery('')} hitSlop={8}><Icon name="close-circle" size={17} color={theme.muted} /></Pressable> : null}
++//     </View>
++//     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filters}>
++//       {filters.map((key) => { const on = filter === key; const color = key === 'All' ? theme.primary : statusColors(key).main; return <Pressable key={key} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => setFilter(key)} style={[s.status, on && { backgroundColor: color, borderColor: color }]}>
++//         {key === 'All' ? null : <View style={[s.dot, { backgroundColor: on ? '#fff' : color }]} />}<Text style={[s.statusText, on && { color: '#fff' }]}>{key}</Text>
++//       </Pressable>; })}
++//     </ScrollView>
++//     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.crops}>
++//       <Choice label="All" icon="leaf-outline" active={crop === 'all'} onPress={() => setCrop('all')} />
++//       {crops.map((name) => <Choice key={name} label={count(name) ? `${name} ${count(name)}` : name} icon={cropIcon(name)} active={crop === name} onPress={() => setCrop(name)} />)}
++//     </ScrollView>
++//     {list.length ? list.map((diagnosis) => {
++//       const plant = plantName(diagnosis.plantId);
++//       return <Row key={diagnosis.id} accent={statusColors(diagnosis.status)} icon={diagnosis.status === 'Healthy' ? 'happy-outline' : diagnosis.status === 'Unhealthy' ? 'bug-outline' : 'help-circle-outline'}
++//         title={diagnosis.crop} subtitle={diagnosis.condition}
++//         meta={<Text style={s.meta} numberOfLines={1}>{formatWhen(diagnosis.createdAt)}{plant ? ` · ${plant}` : ''}</Text>}
++//         onPress={() => router.push({ pathname: '/result', params: { id: diagnosis.id, view: '1' } })} onLongPress={() => setDeleting(diagnosis)} />;
++//     }) : <Info>{data.diagnoses.length ? 'No match.' : 'No saved diagnoses yet.'}</Info>}
++//     <Dialog visible={!!deleting} onClose={() => setDeleting(null)} icon="trash-outline" color={theme.danger} title="Delete this scan?" message={deleting ? `${deleting.crop} · ${deleting.condition}` : undefined} actions={[
++//       { label: 'Delete', kind: 'danger', onPress: () => void remove() },
++//       { label: 'Cancel', kind: 'plain', onPress: () => setDeleting(null) },
++//     ]} />
++//   </Page>;
++// }
++// const s = StyleSheet.create({
++//   search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: theme.surface, borderRadius: 14, paddingHorizontal: 12, minHeight: 42, marginBottom: 12, ...shadow },
++//   searchInput: { flex: 1, fontFamily: font.regular, fontSize: type.body, color: theme.text, paddingVertical: 8, outlineWidth: 0 },
++//   filters: { gap: 6, paddingBottom: 8 },
++//   status: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 11, borderRadius: 999, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface },
++//   statusText: { fontFamily: font.medium, fontSize: type.small, color: theme.text },
++//   dot: { width: 8, height: 8, borderRadius: 4 },
++//   crops: { gap: 8, paddingBottom: 12 },
++//   meta: { fontFamily: font.regular, fontSize: type.caption, color: theme.muted },
++// });
+ import { useState } from 'react';
+-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
++import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+ import { router } from 'expo-router';
+-import { Choice, Icon, Info, Page, Row } from '../components/Ui';
++import { Choice, Icon, Info, Page } from '../components/Ui';
+ import { useLocalStore } from '../services/storage/LocalStore';
+ import type { Diagnosis } from '../types/models';
+ import { font, shadow, statusColors, theme, type } from '../theme';
+@@ -10,10 +85,35 @@ import { cropLabels } from '../data/labels';
+ import { cropIcon } from '../utils/crops';
+ import { effective } from '../services/feedback/corrections';
+ import { Dialog, useToast } from '../components/Motion';
++import PersistedPhoto from '../components/PersistedPhoto';
++import { isLowConfidence } from '../services/api/diagnose';
+ 
++// 'Uncertain' lists the scans the model was not sure about; they also show under Healthy or Unhealthy.
+ type Filter = 'All' | Diagnosis['status'];
+ const filters: Filter[] = ['All', 'Unhealthy', 'Healthy', 'Uncertain'];
+ 
++function ScanThumb({ diagnosis }: { diagnosis: Diagnosis }) {
++  const [failed, setFailed] = useState(false);
++  const tone = statusColors(diagnosis.status);
++  const fallbackIcon = diagnosis.status === 'Healthy' ? 'happy-outline' : diagnosis.status === 'Unhealthy' ? 'bug-outline' : 'help-circle-outline';
++
++  if (diagnosis.photoUri && !failed) {
++    return (
++      <Image
++        source={{ uri: diagnosis.photoUri }}
++        style={s.thumb}
++        resizeMode="cover"
++        onError={() => setFailed(true)}
++      />
++    );
++  }
++  return (
++    <View style={[s.thumbFallback, { backgroundColor: tone.soft }]}>
++      <Icon name={fallbackIcon} size={20} color={tone.main} />
++    </View>
++  );
++}
++
+ export default function History() {
+   const { data, update } = useLocalStore();
+   const toast = useToast();
+@@ -29,12 +129,16 @@ export default function History() {
+   const [query, setQuery] = useState('');
+   const q = query.trim().toLowerCase();
+   const all = data.diagnoses.map(effective).reverse();
+-  // Every plant the model knows, plus any other crop that shows up in saved scans.
+   const crops = [...new Set([...Object.keys(cropLabels), ...all.map((item) => item.crop)])];
+   const count = (name: string) => all.filter((item) => item.crop === name).length;
++  const statusCount = (key: Filter) => key === 'All' ? all.length : all.filter((item) => item.status?.trim().toLowerCase() === key.toLowerCase()).length;
+   const plantName = (id?: string) => data.plants.find((item) => item.id === id)?.name ?? '';
+-  const list = all.filter((item) => (filter === 'All' || item.status === filter) && (crop === 'all' || item.crop === crop)
+-    && (!q || [item.crop, item.condition, plantName(item.plantId)].some((text) => text.toLowerCase().includes(q))));
++  const list = all.filter((item) =>
++    (filter === 'All' || (filter === 'Uncertain' ? isLowConfidence(item) : item.status?.trim().toLowerCase() === filter.toLowerCase()))
++    && (crop === 'all' || item.crop === crop)
++    && (!q || [item.crop, item.condition, plantName(item.plantId)].some((text) => text.toLowerCase().includes(q)))
++  );
++
+   return <Page title="All Diagnoses" tab="history">
+     <View style={s.search}>
+       <Icon name="search-outline" size={17} color={theme.muted} />
+@@ -42,9 +146,15 @@ export default function History() {
+       {query ? <Pressable accessibilityLabel="Clear search" onPress={() => setQuery('')} hitSlop={8}><Icon name="close-circle" size={17} color={theme.muted} /></Pressable> : null}
+     </View>
+     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filters}>
+-      {filters.map((key) => { const on = filter === key; const color = key === 'All' ? theme.primary : statusColors(key).main; return <Pressable key={key} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => setFilter(key)} style={[s.status, on && { backgroundColor: color, borderColor: color }]}>
+-        {key === 'All' ? null : <View style={[s.dot, { backgroundColor: on ? '#fff' : color }]} />}<Text style={[s.statusText, on && { color: '#fff' }]}>{key}</Text>
+-      </Pressable>; })}
++      {filters.map((key) => {
++        const on = filter === key;
++        const color = key === 'All' ? theme.primary : statusColors(key).main;
++        const n = statusCount(key);
++        return <Pressable key={key} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => setFilter(key)} style={[s.status, on && { backgroundColor: color, borderColor: color }]}>
++          {key === 'All' ? null : <View style={[s.dot, { backgroundColor: on ? '#fff' : color }]} />}
++          <Text style={[s.statusText, on && { color: '#fff' }]}>{n ? `${key} (${n})` : key}</Text>
++        </Pressable>;
++      })}
+     </ScrollView>
+     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.crops}>
+       <Choice label="All" icon="leaf-outline" active={crop === 'all'} onPress={() => setCrop('all')} />
+@@ -52,10 +162,29 @@ export default function History() {
+     </ScrollView>
+     {list.length ? list.map((diagnosis) => {
+       const plant = plantName(diagnosis.plantId);
+-      return <Row key={diagnosis.id} accent={statusColors(diagnosis.status)} icon={diagnosis.status === 'Healthy' ? 'happy-outline' : diagnosis.status === 'Unhealthy' ? 'bug-outline' : 'help-circle-outline'}
+-        title={diagnosis.crop} subtitle={diagnosis.condition}
+-        meta={<Text style={s.meta} numberOfLines={1}>{formatWhen(diagnosis.createdAt)}{plant ? ` · ${plant}` : ''}</Text>}
+-        onPress={() => router.push({ pathname: '/result', params: { id: diagnosis.id, view: '1' } })} onLongPress={() => setDeleting(diagnosis)} />;
++      const tone = statusColors(diagnosis.status);
++      return (
++        <Pressable
++          key={diagnosis.id}
++          accessibilityRole="button"
++          onPress={() => router.push({ pathname: '/result', params: { id: diagnosis.id, view: '1' } })}
++          onLongPress={() => setDeleting(diagnosis)}
++          style={s.card}
++        >
++          <ScanThumb diagnosis={diagnosis} />
++          <View style={s.cardBody}>
++            <View style={s.cardTop}>
++              <Text style={s.cardTitle} numberOfLines={1}>{diagnosis.crop}</Text>
++              <View style={[s.badge, { backgroundColor: tone.soft }]}>
++                <Text style={[s.badgeText, { color: tone.main }]}>{diagnosis.status}</Text>
++              </View>
++            </View>
++            <Text style={s.cardSub} numberOfLines={1}>{diagnosis.condition}{isLowConfidence(diagnosis) ? ' · not sure' : ''}</Text>
++            <Text style={s.meta} numberOfLines={1}>{formatWhen(diagnosis.createdAt)}{plant ? ` · ${plant}` : ''}</Text>
++          </View>
++          <Icon name="chevron-forward" size={18} color={theme.muted} />
++        </Pressable>
++      );
+     }) : <Info>{data.diagnoses.length ? 'No match.' : 'No saved diagnoses yet.'}</Info>}
+     <Dialog visible={!!deleting} onClose={() => setDeleting(null)} icon="trash-outline" color={theme.danger} title="Delete this scan?" message={deleting ? `${deleting.crop} · ${deleting.condition}` : undefined} actions={[
+       { label: 'Delete', kind: 'danger', onPress: () => void remove() },
+@@ -63,6 +192,7 @@ export default function History() {
+     ]} />
+   </Page>;
+ }
++
+ const s = StyleSheet.create({
+   search: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: theme.surface, borderRadius: 14, paddingHorizontal: 12, minHeight: 42, marginBottom: 12, ...shadow },
+   searchInput: { flex: 1, fontFamily: font.regular, fontSize: type.body, color: theme.text, paddingVertical: 8, outlineWidth: 0 },
+@@ -71,5 +201,14 @@ const s = StyleSheet.create({
+   statusText: { fontFamily: font.medium, fontSize: type.small, color: theme.text },
+   dot: { width: 8, height: 8, borderRadius: 4 },
+   crops: { gap: 8, paddingBottom: 12 },
++  card: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: theme.surface, borderRadius: 18, padding: 10, marginBottom: 10, ...shadow },
++  thumb: { width: 52, height: 52, borderRadius: 12, backgroundColor: theme.primarySoft },
++  thumbFallback: { width: 52, height: 52, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
++  cardBody: { flex: 1, gap: 2 },
++  cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
++  cardTitle: { fontFamily: font.semibold, fontSize: type.body, color: theme.text, flex: 1 },
++  cardSub: { fontFamily: font.regular, fontSize: type.small, color: theme.text },
++  badge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 },
++  badgeText: { fontFamily: font.semibold, fontSize: type.caption },
+   meta: { fontFamily: font.regular, fontSize: type.caption, color: theme.muted },
+-});
++});
+\ No newline at end of file
+diff --git a/src/app/index.tsx b/src/app/index.tsx
+index f8a1a6c..12f7a2d 100755
+--- a/src/app/index.tsx
++++ b/src/app/index.tsx
+@@ -1,3 +1,96 @@
++// import { useState } from 'react';
++// import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
++// import { router } from 'expo-router';
++// import PersistedPhoto from '../components/PersistedPhoto';
++// import { FadeIn, PopIn, PressScale } from '../components/Motion';
++// import { Icon, Page, RoundButton, SectionTitle } from '../components/Ui';
++// import { useLocalStore } from '../services/storage/LocalStore';
++// import { formatTime } from '../services/routine/schedule';
++// import { currentStreak, scheduleDays } from '../services/routine/streak';
++// import StreakRow, { weekWindow } from '../components/Streak';
++// import { useToggleSlot } from '../services/routine/useToggleSlot';
++// import { cropIcon } from '../utils/crops';
++// import { font, shadow, theme, type, statusColors } from '../theme';
++// import { effective } from '../services/feedback/corrections';
++
++// const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
++// const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
++
++// export default function Home() {
++//   const { data, error } = useLocalStore();
++//   const [query, setQuery] = useState('');
++//   const q = query.trim().toLowerCase();
++//   const plants = data.plants.filter((plant) => !q || plant.name.toLowerCase().includes(q) || plant.crop.toLowerCase().includes(q));
++//   const today = todayIso();
++//   const todayTasks = data.plans.flatMap((plan) => (plan.schedule?.slots ?? []).filter((slot) => slot.date === today).map((slot) => ({ ...slot, planId: plan.id, plant: data.plants.find((p) => p.id === plan.plantId)?.name ?? 'Plant' }))).sort((a, b) => a.time - b.time);
++
++//   const toggleSlot = useToggleSlot();
++//   const allDays = scheduleDays(data.plans.flatMap((plan) => plan.schedule?.slots ?? []), today);
++//   const streak = currentStreak(allDays, today);
++//   const week = weekWindow(allDays, today);
++
++//   return <Page tab="home">
++//     <View style={s.header}>
++//       <View style={{ flex: 1 }}><Text style={s.hello}>{greeting()}</Text></View>
++//       <RoundButton icon="images-outline" label="Gallery" onPress={() => router.push('/gallery')} />
++//     </View>
++
++//     {week.length ? <FadeIn><PressScale accessibilityRole="button" accessibilityLabel={`${streak}-day streak`} scaleTo={0.98} onPress={() => router.push('/schedule')} style={s.streakCard}><StreakRow days={week} streak={streak} /></PressScale></FadeIn> : null}
++//     <View style={s.search}>
++//       <Icon name="search-outline" size={18} color={theme.muted} />
++//       <TextInput style={s.searchInput} placeholder="Search your plants" placeholderTextColor={theme.muted} value={query} onChangeText={setQuery} />
++//       {query ? <Pressable accessibilityLabel="Clear search" onPress={() => setQuery('')} hitSlop={8}><Icon name="close-circle" size={18} color={theme.muted} /></Pressable> : null}
++//     </View>
++//     {error ? <Text style={s.error}>{error}</Text> : null}
++
++//     <SectionTitle title="My Plants" action={data.plants.length ? 'View All' : undefined} onAction={() => router.push('/plants')} />
++//     {plants.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.plantList}>
++//       {plants.map((plant, index) => {
++//         const photo = data.journal.filter((entry) => entry.plantId === plant.id && entry.photoUri).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
++//         const latest = data.diagnoses.map(effective).filter((item) => item.plantId === plant.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
++//         return <FadeIn key={plant.id} delay={80 + index * 70}><PressScale accessibilityRole="button" onPress={() => router.push({ pathname: '/journal', params: { plantId: plant.id } })} style={[s.plantCard, latest && { borderWidth: 2, borderColor: statusColors(latest.status).main }]}>
++//           <View style={s.plantImage}>{photo?.photoUri ? <PersistedPhoto uri={photo.photoUri} height={110} cover /> : <Icon name={cropIcon(plant.crop)} size={38} />}</View>
++//           <Text style={s.plantName} numberOfLines={1}>{plant.name}</Text>
++//           <View style={s.plantMeta}><Text style={s.plantCrop} numberOfLines={1}>{plant.crop}</Text></View>
++//         </PressScale></FadeIn>;
++//       })}
++//     </ScrollView> : <Pressable accessibilityRole="button" onPress={() => router.push('/scan')} style={s.empty}><Icon name="add-circle-outline" size={26} color={theme.sage} /><Text style={s.emptyText}>{q ? 'No match.' : 'Scan a leaf to add a plant.'}</Text></Pressable>}
++
++//     <SectionTitle title="Today" action={todayTasks.length ? 'Schedule' : undefined} onAction={() => router.push('/schedule')} />
++//     {todayTasks.length ? todayTasks.slice(0, 4).map((task, index) => <FadeIn key={`${task.planId}-${task.id}`} delay={160 + index * 60}><PressScale accessibilityRole="button" scaleTo={0.98} onPress={() => router.push({ pathname: '/care-plan', params: { id: task.planId } })} style={s.task}>
++//       <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: !!task.done }} accessibilityLabel={task.task} hitSlop={8} onPress={() => void toggleSlot(task.planId, task.id)}><PopIn key={task.done ? 'on' : 'off'}><View style={[s.check, task.done && s.checkOn]}>{task.done ? <Icon name="checkmark" size={14} color="#fff" /> : null}</View></PopIn></Pressable>
++//       <Text style={s.taskTime}>{formatTime(task.time)}</Text>
++//       <View style={{ flex: 1 }}><Text style={[s.taskText, task.done && s.done]} numberOfLines={1}>{task.task}</Text><Text style={s.taskPlant}>{task.plant}</Text></View>
++//       <Icon name="chevron-forward" size={16} color={theme.muted} />
++//     </PressScale></FadeIn>) : <View style={s.empty}><Icon name="sunny-outline" size={24} color={theme.sage} /><Text style={s.emptyText}>Nothing to do today.</Text></View>}
++//   </Page>;
++// }
++
++// const s = StyleSheet.create({
++//   header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 4, marginBottom: 12 },
++//   hello: { fontFamily: font.bold, letterSpacing: -0.3, fontSize: type.display, color: theme.text },
++//   sub: { color: theme.muted, fontFamily: font.regular, fontSize: type.body, marginTop: 4 },
++//   check: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: theme.sage, alignItems: 'center', justifyContent: 'center' },
++//   checkOn: { backgroundColor: theme.primary, borderColor: theme.primary },
++//   done: { color: theme.muted, textDecorationLine: 'line-through' },
++//   streakCard: { backgroundColor: theme.surface, borderRadius: 16, paddingVertical: 10, paddingHorizontal: 12, marginBottom: 12, ...shadow },
++//   search: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: theme.surface, borderRadius: 16, paddingHorizontal: 12, minHeight: 42, marginBottom: 14, ...shadow },
++//   searchInput: { flex: 1, fontFamily: font.regular, fontSize: type.body, color: theme.text, paddingVertical: 10 },
++//   error: { color: theme.danger, fontFamily: font.regular, fontSize: type.small, marginBottom: 12 },
++//   plantList: { gap: 10, paddingBottom: 10, paddingRight: 8, marginBottom: 8 },
++//   plantCard: { width: 132, backgroundColor: theme.surface, borderRadius: 18, padding: 8, ...shadow },
++//   plantImage: { height: 110, borderRadius: 14, backgroundColor: theme.primarySoft, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', marginBottom: 10 },
++//   plantName: { fontFamily: font.semibold, color: theme.text, fontSize: type.body },
++//   plantMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginTop: 4 },
++//   plantCrop: { color: theme.muted, fontFamily: font.regular, fontSize: type.small, flexShrink: 1 },
++//   task: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: theme.surface, borderRadius: 14, padding: 11, marginBottom: 8, ...shadow },
++//   taskTime: { backgroundColor: theme.primarySoft, color: theme.primary, fontFamily: font.bold, fontSize: type.small, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, overflow: 'hidden' },
++//   taskText: { color: theme.text, fontSize: type.body, fontFamily: font.medium },
++//   taskPlant: { color: theme.muted, fontFamily: font.regular, fontSize: type.small, marginTop: 2 },
++//   empty: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 20, borderWidth: 1, borderStyle: 'dashed', borderColor: theme.border, marginBottom: 16 },
++//   emptyText: { flex: 1, color: theme.muted, fontFamily: font.regular, fontSize: type.small },
++// });
++
+ import { useState } from 'react';
+ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+ import { router } from 'expo-router';
+@@ -46,10 +139,13 @@ export default function Home() {
+     <SectionTitle title="My Plants" action={data.plants.length ? 'View All' : undefined} onAction={() => router.push('/plants')} />
+     {plants.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.plantList}>
+       {plants.map((plant, index) => {
+-        const photo = data.journal.filter((entry) => entry.plantId === plant.id && entry.photoUri).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+-        const latest = data.diagnoses.map(effective).filter((item) => item.plantId === plant.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
++        const journalPhoto = data.journal.filter((entry) => entry.plantId === plant.id && entry.photoUri).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.photoUri;
++        const plantDiagnoses = data.diagnoses.map(effective).filter((item) => item.plantId === plant.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
++        const latest = plantDiagnoses[0];
++        const scanPhoto = plantDiagnoses.find((item) => item.photoUri)?.photoUri;
++        const photoUri = journalPhoto ?? scanPhoto;
+         return <FadeIn key={plant.id} delay={80 + index * 70}><PressScale accessibilityRole="button" onPress={() => router.push({ pathname: '/journal', params: { plantId: plant.id } })} style={[s.plantCard, latest && { borderWidth: 2, borderColor: statusColors(latest.status).main }]}>
+-          <View style={s.plantImage}>{photo?.photoUri ? <PersistedPhoto uri={photo.photoUri} height={110} cover /> : <Icon name={cropIcon(plant.crop)} size={38} />}</View>
++          <View style={s.plantImage}>{photoUri ? <PersistedPhoto uri={photoUri} height={110} cover /> : <Icon name={cropIcon(plant.crop)} size={38} />}</View>
+           <Text style={s.plantName} numberOfLines={1}>{plant.name}</Text>
+           <View style={s.plantMeta}><Text style={s.plantCrop} numberOfLines={1}>{plant.crop}</Text></View>
+         </PressScale></FadeIn>;
+@@ -89,4 +185,4 @@ const s = StyleSheet.create({
+   taskPlant: { color: theme.muted, fontFamily: font.regular, fontSize: type.small, marginTop: 2 },
+   empty: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 20, borderWidth: 1, borderStyle: 'dashed', borderColor: theme.border, marginBottom: 16 },
+   emptyText: { flex: 1, color: theme.muted, fontFamily: font.regular, fontSize: type.small },
+-});
++});
+\ No newline at end of file
+diff --git a/src/app/journal.tsx b/src/app/journal.tsx
+index eab3b26..0262d91 100755
+--- a/src/app/journal.tsx
++++ b/src/app/journal.tsx
+@@ -1,3 +1,105 @@
++// import { useState } from 'react';
++// import { Pressable, StyleSheet, Text, View } from 'react-native';
++// import { router, useLocalSearchParams } from 'expo-router';
++// import { Banner, Button, Card, Chip, Icon, Info, InputAction, LeafArt, Page, Pill, RoundButton, Row, SectionTitle, ui, type IconName, Notice } from '../components/Ui';
++// import PersistedPhoto from '../components/PersistedPhoto';
++// import { useLocalStore } from '../services/storage/LocalStore';
++// import { choosePhoto } from '../services/storage/photos';
++// import type { JournalEntry } from '../types/models';
++// import { font, shadow, theme, type, lineHeight } from '../theme';
++// import { formatWhen, plural } from '../utils/dates';
++// import { effective } from '../services/feedback/corrections';
++
++// export default function Journal() {
++//   const { plantId: routePlantId } = useLocalSearchParams<{ plantId?: string }>();
++//   const { data, update, error: storeError } = useLocalStore();
++//   const [chosenId, setChosenId] = useState('');
++//   const [note, setNote] = useState('');
++//   const [message, setMessage] = useState('');
++//   const [renaming, setRenaming] = useState(false);
++//   const [newName, setNewName] = useState('');
++//   const plantId = routePlantId ?? chosenId;
++//   const plant = data.plants.find((item) => item.id === plantId);
++//   const entries = data.journal.filter((item) => item.plantId === plantId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
++//   const diagnoses = data.diagnoses.map(effective).filter((item) => item.plantId === plantId);
++//   const rename = async () => {
++//     const name = newName.trim();
++//     if (!plant || !name) return;
++//     try { await update((old) => ({ ...old, plants: old.plants.map((item) => item.id === plant.id ? { ...item, name } : item) })); setRenaming(false); setMessage('Plant name saved.'); }
++//     catch { setMessage('Plant name was not saved.'); }
++//   };
++//   const saveNote = async () => {
++//     if (!plant || !note.trim()) return;
++//     const entry: JournalEntry = { id: `note-${Date.now()}`, plantId, kind: 'note', text: note.trim(), createdAt: new Date().toISOString() };
++//     try { await update((old) => ({ ...old, journal: [...old.journal, entry] })); setNote(''); setMessage('Note saved.'); }
++//     catch { setMessage('Note was not saved.'); }
++//   };
++//   const addPhoto = async (source: 'camera' | 'library') => {
++//     if (!plant) return;
++//     try {
++//       const uri = await choosePhoto(source);
++//       if (!uri) return;
++//       const entry: JournalEntry = { id: `photo-${Date.now()}`, plantId, kind: 'photo', text: 'Photo added', photoUri: uri, createdAt: new Date().toISOString() };
++//       await update((old) => ({ ...old, journal: [...old.journal, entry] })); setMessage('Photo copied and saved to this plant.');
++//     } catch (cause) { setMessage(`Photo was not saved: ${String(cause)}`); }
++//   };
++//   const timeline = [...diagnoses.map((item) => ({ id: item.id, kind: 'diagnosis' as const, createdAt: item.createdAt, text: `Scan: ${item.condition}`, photoUri: undefined as string | undefined })), ...entries.filter((entry) => entry.kind !== 'task' || data.plans.some((plan) => plan.plantId === plantId && plan.tasks.some((task) => task.id === entry.taskId && task.done)))].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
++//   const latestPhoto = entries.find((entry) => entry.photoUri)?.photoUri;
++//   const kindIcon = (kind: string): IconName => ({ diagnosis: 'bug-outline', photo: 'camera-outline', task: 'checkmark-done-outline', observation: 'eye-outline', note: 'create-outline' } as Record<string, IconName>)[kind] ?? 'ellipse-outline';
++//   if (!plant) return <Page title="Plant Journal" tab="journal">
++//     {storeError ? <Banner tone="error" text={storeError} /> : null}<Notice message={message} onClear={() => setMessage('')} />
++//     {data.plants.length ? data.plants.map((item) => {
++//       const photo = data.journal.filter((entry) => entry.plantId === item.id && entry.photoUri).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.photoUri;
++//       const count = data.journal.filter((entry) => entry.plantId === item.id).length;
++//       return <Row key={item.id} title={item.name} subtitle={item.crop} thumb={photo ? <PersistedPhoto uri={photo} height={68} cover /> : undefined} meta={<Pill label={`${count} ${count === 1 ? 'entry' : 'entries'}`} tone="neutral" />} onPress={() => setChosenId(item.id)} />;
++//     }) : <Card tone="soft"><Info>No plants yet.</Info></Card>}
++//     <Button label="Photo Gallery" icon="images-outline" onPress={() => router.push('/gallery')} outline />
++//   </Page>;
++//   return <Page back={!!routePlantId} tab={routePlantId ? undefined : 'journal'} right={!routePlantId ? <RoundButton icon="swap-horizontal" label="Switch plant" onPress={() => setChosenId('')} /> : undefined} hero={<View style={s.hero}>{latestPhoto ? <PersistedPhoto uri={latestPhoto} height={190} cover /> : <LeafArt size={130} />}</View>}>
++//     {storeError ? <Banner tone="error" text={storeError} /> : null}
++//     <View style={s.sheet}>
++//       {renaming ? <InputAction icon="pricetag-outline" placeholder="Plant nickname" value={newName} onChangeText={setNewName} action="Save" onAction={() => void rename()} /> : <View style={s.nameRow}>
++//         <Text style={[ui.serifTitle, { flex: 1 }]}>{plant.name}</Text>
++//         <Pressable accessibilityRole="button" accessibilityLabel="Rename plant" onPress={() => { setNewName(plant.name); setRenaming(true); }} hitSlop={8} style={s.editBtn}><Icon name="create-outline" size={18} color={theme.muted} /></Pressable>
++//       </View>}
++//       <Text style={ui.italic}>{plant.crop}</Text>
++//       <View style={s.metaRow}><View style={s.metaItem}><Icon name="pulse-outline" size={15} color={theme.muted} /><Text style={s.meta}>{plural(diagnoses.length, 'diagnosis', 'diagnoses')}</Text></View><View style={s.metaItem}><Icon name="book-outline" size={15} color={theme.muted} /><Text style={s.meta}>{plural(entries.length, 'journal entry', 'journal entries')}</Text></View></View>
++//       <View style={{ height: 14 }} />
++//       <View style={s.chips}>
++//         <Chip icon="images-outline" label="Gallery" onPress={() => void addPhoto('library')} />
++//         <Chip icon="camera-outline" label="Camera" onPress={() => void addPhoto('camera')} />
++//         <Chip icon="git-compare-outline" label="Compare" onPress={() => router.push({ pathname: '/compare', params: { plantId } })} />
++//         <Chip icon="share-social-outline" label="Share" onPress={() => router.push({ pathname: '/share', params: { plantId } })} />
++//       </View>
++//     </View>
++//     <Notice message={message} onClear={() => setMessage('')} />
++//     <InputAction placeholder="Write a note" value={note} onChangeText={setNote} action="Save" onAction={() => void saveNote()} multiline />
++//     <SectionTitle title="Timeline" />
++//     {timeline.length ? timeline.map((entry, index) => <View key={entry.id} style={s.tlRow}>
++//       <View style={s.tlRail}><View style={s.tlDot}><Icon name={kindIcon(entry.kind)} size={14} color="#fff" /></View>{index < timeline.length - 1 ? <View style={s.tlLine} /> : null}</View>
++//       <View style={s.tlCard}><Text style={s.tlDate}>{formatWhen(entry.createdAt)}</Text><Text style={s.text}>{entry.text}</Text>{entry.photoUri ? <View style={{ marginTop: 10 }}><PersistedPhoto uri={entry.photoUri} /></View> : null}</View>
++//     </View>) : <Info>No entries yet.</Info>}
++//     <Button small label="All photos" icon="images-outline" onPress={() => router.push('/gallery')} outline />
++//   </Page>;
++// }
++// const s = StyleSheet.create({
++//   hero: { height: 190, borderRadius: 24, backgroundColor: theme.surfaceAlt, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', marginBottom: -28 },
++//   sheet: { backgroundColor: theme.surface, borderRadius: 22, padding: 16, marginBottom: 14, ...shadow },
++//   metaRow: { flexDirection: 'row', alignItems: 'center', columnGap: 16, rowGap: 6, flexWrap: 'wrap', marginTop: 10 },
++//   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
++//   editBtn: { width: 34, height: 34, borderRadius: 10, backgroundColor: theme.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
++//   metaItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
++//   meta: { color: theme.muted, fontFamily: font.regular, fontSize: type.small },
++//   chips: { flexDirection: 'row', justifyContent: 'space-between' },
++//   text: { fontFamily: font.regular, fontSize: type.body, color: theme.text, lineHeight: lineHeight(type.body) },
++//   tlRow: { flexDirection: 'row', gap: 12 },
++//   tlRail: { width: 28, alignItems: 'center' },
++//   tlDot: { width: 28, height: 28, borderRadius: 14, backgroundColor: theme.primary, alignItems: 'center', justifyContent: 'center', marginTop: 14 },
++//   tlLine: { flex: 1, width: 2, backgroundColor: theme.border, marginTop: 4 },
++//   tlCard: { flex: 1, minWidth: 0, backgroundColor: theme.surface, borderRadius: 18, padding: 14, marginBottom: 12, ...shadow },
++//   tlDate: { color: theme.muted, fontFamily: font.regular, fontSize: type.small, marginBottom: 4 },
++// });
++
+ import { useState } from 'react';
+ import { Pressable, StyleSheet, Text, View } from 'react-native';
+ import { router, useLocalSearchParams } from 'expo-router';
+@@ -21,7 +123,7 @@ export default function Journal() {
+   const plantId = routePlantId ?? chosenId;
+   const plant = data.plants.find((item) => item.id === plantId);
+   const entries = data.journal.filter((item) => item.plantId === plantId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+-  const diagnoses = data.diagnoses.map(effective).filter((item) => item.plantId === plantId);
++  const diagnoses = data.diagnoses.map(effective).filter((item) => item.plantId === plantId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+   const rename = async () => {
+     const name = newName.trim();
+     if (!plant || !name) return;
+@@ -43,14 +145,19 @@ export default function Journal() {
+       await update((old) => ({ ...old, journal: [...old.journal, entry] })); setMessage('Photo copied and saved to this plant.');
+     } catch (cause) { setMessage(`Photo was not saved: ${String(cause)}`); }
+   };
+-  const timeline = [...diagnoses.map((item) => ({ id: item.id, kind: 'diagnosis' as const, createdAt: item.createdAt, text: `Scan: ${item.condition}`, photoUri: undefined as string | undefined })), ...entries.filter((entry) => entry.kind !== 'task' || data.plans.some((plan) => plan.plantId === plantId && plan.tasks.some((task) => task.id === entry.taskId && task.done)))].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+-  const latestPhoto = entries.find((entry) => entry.photoUri)?.photoUri;
++  const timeline = [
++    ...diagnoses.map((item) => ({ id: item.id, kind: 'diagnosis' as const, createdAt: item.createdAt, text: `Scan: ${item.condition}`, photoUri: item.photoUri })),
++    ...entries.filter((entry) => entry.kind !== 'task' || data.plans.some((plan) => plan.plantId === plantId && plan.tasks.some((task) => task.id === entry.taskId && task.done))),
++  ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
++  const latestPhoto = entries.find((entry) => entry.photoUri)?.photoUri ?? diagnoses.find((item) => item.photoUri)?.photoUri;
+   const kindIcon = (kind: string): IconName => ({ diagnosis: 'bug-outline', photo: 'camera-outline', task: 'checkmark-done-outline', observation: 'eye-outline', note: 'create-outline' } as Record<string, IconName>)[kind] ?? 'ellipse-outline';
+   if (!plant) return <Page title="Plant Journal" tab="journal">
+     {storeError ? <Banner tone="error" text={storeError} /> : null}<Notice message={message} onClear={() => setMessage('')} />
+     {data.plants.length ? data.plants.map((item) => {
+-      const photo = data.journal.filter((entry) => entry.plantId === item.id && entry.photoUri).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.photoUri;
+-      const count = data.journal.filter((entry) => entry.plantId === item.id).length;
++      const journalPhoto = data.journal.filter((entry) => entry.plantId === item.id && entry.photoUri).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.photoUri;
++      const scanPhoto = data.diagnoses.map(effective).filter((d) => d.plantId === item.id && d.photoUri).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.photoUri;
++      const photo = journalPhoto ?? scanPhoto;
++      const count = data.journal.filter((entry) => entry.plantId === item.id).length + data.diagnoses.filter((d) => d.plantId === item.id).length;
+       return <Row key={item.id} title={item.name} subtitle={item.crop} thumb={photo ? <PersistedPhoto uri={photo} height={68} cover /> : undefined} meta={<Pill label={`${count} ${count === 1 ? 'entry' : 'entries'}`} tone="neutral" />} onPress={() => setChosenId(item.id)} />;
+     }) : <Card tone="soft"><Info>No plants yet.</Info></Card>}
+     <Button label="Photo Gallery" icon="images-outline" onPress={() => router.push('/gallery')} outline />
+@@ -98,4 +205,4 @@ const s = StyleSheet.create({
+   tlLine: { flex: 1, width: 2, backgroundColor: theme.border, marginTop: 4 },
+   tlCard: { flex: 1, minWidth: 0, backgroundColor: theme.surface, borderRadius: 18, padding: 14, marginBottom: 12, ...shadow },
+   tlDate: { color: theme.muted, fontFamily: font.regular, fontSize: type.small, marginBottom: 4 },
+-});
++});
+\ No newline at end of file
+diff --git a/src/app/result.tsx b/src/app/result.tsx
+index 5fce06a..c6078b5 100755
+--- a/src/app/result.tsx
++++ b/src/app/result.tsx
+@@ -1,3 +1,184 @@
++// import { useCallback, useEffect, useRef, useState } from 'react';
++// import { Animated, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
++// import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
++// import GuidanceMarkdown from '../components/GuidanceMarkdown';
++// import PlantGrowthLoader from '../components/PlantGrowthLoader';
++// import { Banner, Button, Card, Choice, Icon, Info, LeafArt, Page, Pill, RoundButton, ui, type IconName } from '../components/Ui';
++// import { displayCondition, labelsFor, type LabelOption } from '../data/labels';
++// import { hasConsent } from '../data/terms';
++// import { applyCorrection, effective } from '../services/feedback/corrections';
++// import { PopIn, Sheet, useToast } from '../components/Motion';
++// import { ApiError } from '../services/api/client';
++// import { loadGuidance } from '../services/api/guidance';
++// import { useLocalStore } from '../services/storage/LocalStore';
++// import PlantPicker from '../components/PlantPicker';
++// import { resolvePlant, uid } from '../services/plants/resolve';
++// import type { CarePlan, GuidanceMode } from '../types/models';
++// import { font, shadow, statusColors, statusTone, theme, type, lineHeight } from '../theme';
++// import PersistedPhoto from '../components/PersistedPhoto';
++
++// export default function Result() {
++//   const { id, view } = useLocalSearchParams<{ id: string; view?: string }>();
++//   return <ResultBody key={id} id={id} viewOnly={view === '1'} />;
++// }
++
++// /** viewOnly: opened from History, so it is a record. No new guidance; a linked plan opens directly. */
++// function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
++//   const { data, update } = useLocalStore();
++//   const stored = data.diagnoses.find((item) => item.id === id);
++//   const diagnosis = stored ? effective(stored) : undefined;
++//   const [fixing, setFixing] = useState(false);
++//   const [pick, setPick] = useState<LabelOption | null>(null);
++//   const [share, setShare] = useState(false);
++//   // Turning sharing on first needs the Terms; the switch turns on by itself once the user agrees.
++//   const [wantShare, setWantShare] = useState(false);
++//   const consented = hasConsent(data.consent);
++//   const shareOn = consented && (share || wantShare);
++//   // A popup sits above every screen, so hide it while Terms is open and bring it back on return.
++//   const reopenFix = useRef(false);
++//   const openTerms = () => { reopenFix.current = true; setFixing(false); router.push('/terms'); };
++//   useFocusEffect(useCallback(() => { if (reopenFix.current) { reopenFix.current = false; setFixing(true); } }, []));
++//   const toggleShare = (on: boolean) => {
++//     if (!on) { setShare(false); setWantShare(false); return; }
++//     if (consented) setShare(true); else { setWantShare(true); openTerms(); }
++//   };
++//   const [fixError, setFixError] = useState('');
++//   const [guideOpen, setGuideOpen] = useState(false);
++//   const [saveOpen, setSaveOpen] = useState(false);
++//   const linked = data.plants.find((item) => item.id === stored?.plantId);
++//   const [plantName, setPlantName] = useState(linked?.name ?? '');
++//   const [plantSel, setPlantSel] = useState(linked?.id ?? '');
++//   const [plantErr, setPlantErr] = useState('');
++//   const pickPlant = (value: string, pid: string) => { setPlantName(value); setPlantSel(pid); setPlantErr(''); };
++//   const toast = useToast();
++//   const [mode, setMode] = useState<GuidanceMode | null>(null);
++//   const [pending, setPending] = useState<Record<GuidanceMode, boolean>>({ quick: false, advanced: false });
++//   const [errors, setErrors] = useState<Partial<Record<GuidanceMode, string>>>({});
++//   const controllers = useRef<Partial<Record<GuidanceMode, AbortController>>>({});
++//   const inFlight = useRef<Partial<Record<GuidanceMode, boolean>>>({});
++//   const fade = useRef(new Animated.Value(1)).current;
++//   const guidance = data.guidance.find((item) => item.diagnosisId === id && item.mode === mode);
++//   useEffect(() => () => { Object.values(controllers.current).forEach((controller) => controller?.abort()); }, [id]);
++//   const choose = async (next: GuidanceMode, retry = false) => {
++//     setMode(next); setGuideOpen(true); fade.setValue(0);
++//     Animated.timing(fade, { toValue: 1, duration: 210, useNativeDriver: true }).start();
++//     if (!diagnosis || inFlight.current[next] || (!retry && data.guidance.some((item) => item.diagnosisId === id && item.mode === next))) return;
++//     const controller = new AbortController(); controllers.current[next]?.abort(); controllers.current[next] = controller;
++//     inFlight.current[next] = true;
++//     setPending((old) => ({ ...old, [next]: true })); setErrors((old) => ({ ...old, [next]: undefined }));
++//     try {
++//       const value = await loadGuidance(diagnosis, next, controller.signal);
++//       if (controller.signal.aborted) return;
++//       await update((current) => ({ ...current, guidance: [...current.guidance.filter((item) => item.id !== value.id), value] }));
++//     } catch (cause) {
++//       if (!controller.signal.aborted) setErrors((old) => ({ ...old, [next]: cause instanceof ApiError ? `${cause.code}: ${cause.message}` : `Could not save guidance: ${String(cause)}` }));
++//     } finally { inFlight.current[next] = false; if (!controller.signal.aborted) setPending((old) => ({ ...old, [next]: false })); }
++//   };
++//   if (!diagnosis) return <Page title="Model Result" back><Banner tone="error" text="Diagnosis not found. Return to Home." /><Button label="Home" icon="home" onPress={() => router.replace('/')} /></Page>;
++//   const facts: { icon: IconName; label: string; value: string }[] = [
++//     { icon: 'nutrition-outline', label: 'Crop', value: diagnosis.crop },
++//     ...(diagnosis.correction ? [{ icon: 'hardware-chip-outline' as IconName, label: 'Model said', value: displayCondition(stored?.condition ?? '') }] : diagnosis.confidence !== undefined ? [{ icon: 'analytics-outline' as IconName, label: diagnosis.isMock ? 'Confidence (mock)' : 'Confidence', value: `${Math.round(diagnosis.confidence * 100)}%` }] : []),
++//   ];
++//   const tone = statusColors(diagnosis.status);
++//   const plans = data.plans.filter((item) => item.diagnosisId === id);
++//   const startPlan = async () => {
++//     if (!guidance) return;
++//     const existing = data.plans.find((item) => item.diagnosisId === id && item.guidanceId === guidance.id);
++//     if (existing) { setGuideOpen(false); return router.push({ pathname: '/care-plan', params: { id: existing.id } }); }
++//     const chosen = resolvePlant(data, plantName, plantSel, diagnosis.crop);
++//     if (!chosen) return setPlantErr('Choose a plant or type a new name.');
++//     const plan: CarePlan = { id: uid('plan'), plantId: chosen.plant.id, diagnosisId: id, guidanceId: guidance.id, source: guidance.source, markdown: guidance.markdown, tasks: [], createdAt: new Date().toISOString() };
++//     try {
++//       await update((old) => ({ ...old, plants: chosen.isNew ? [...old.plants, chosen.plant] : old.plants, diagnoses: old.diagnoses.map((item) => item.id === id ? { ...item, plantId: chosen.plant.id } : item), plans: [...old.plans, plan] }));
++//       setGuideOpen(false); router.push({ pathname: '/routine', params: { planId: plan.id, fresh: '1' } });
++//     } catch { setPlantErr('Could not save. Try again.'); }
++//   };
++//   const saveToPlant = async () => {
++//     const chosen = resolvePlant(data, plantName, plantSel, diagnosis.crop);
++//     if (!chosen) return setPlantErr('Choose a plant or type a new name.');
++//     try {
++//       await update((old) => ({ ...old, plants: chosen.isNew ? [...old.plants, chosen.plant] : old.plants, diagnoses: old.diagnoses.map((item) => item.id === id ? { ...item, plantId: chosen.plant.id } : item) }));
++//       setSaveOpen(false); toast(`Saved to ${chosen.plant.name}`, 'leaf');
++//     } catch { setPlantErr('Could not save. Try again.'); }
++//   };
++//   const openFix = () => { setFixing(true); setPick(null); setFixError(''); setShare(diagnosis.correction?.share ?? false); setWantShare(false); };
++//   const saveFix = async () => {
++//     if (!pick) return;
++//     const condition = displayCondition(pick.condition);
++//     try {
++//       await update((old) => applyCorrection(old, id, { label: pick.label, condition, status: condition === 'Healthy' ? 'Healthy' : 'Unhealthy', share: shareOn, createdAt: new Date().toISOString() }));
++//       setFixing(false); setMode(null); toast('Result corrected');
++//     } catch (cause) { setFixError(`Could not save: ${String(cause)}`); }
++//   };
++//   return <Page back tint={tone.tint} right={viewOnly ? undefined : <RoundButton icon="time-outline" label="History" onPress={() => router.push('/history')} />} hero={<View style={[s.hero, { backgroundColor: tone.soft }]}>
++//     <PopIn delay={120}><LeafArt size={140} icon={diagnosis.status === 'Healthy' ? 'leaf' : diagnosis.status === 'Unhealthy' ? 'bug-outline' : 'help-circle-outline'} colors={tone} /></PopIn>
++//     <View style={s.heroPill}><Pill label={diagnosis.status} tone={statusTone(diagnosis.status)} icon={diagnosis.status === 'Healthy' ? 'checkmark-circle-outline' : diagnosis.status === 'Unhealthy' ? 'alert-circle-outline' : 'help-circle-outline'} /></View>
++//   </View>}>
++//     <View style={s.sheet}>
++//       <Text style={ui.serifTitle}>{displayCondition(diagnosis.condition)}</Text>
++//       <View style={{ height: 14 }} />
++//       <View style={s.facts}>{facts.map((fact) => <View key={fact.label} style={s.fact}><View style={[s.factIcon, { backgroundColor: tone.soft }]}><Icon name={fact.icon} size={17} color={tone.main} /></View><Text style={[s.factValue, fact.label === 'Status' && { color: tone.main }]} numberOfLines={1}>{fact.value}</Text><Text style={s.factLabel} numberOfLines={2}>{fact.label}</Text></View>)}</View>
++//       <View style={s.fixRow}>
++//         {diagnosis.correction ? <Pill label="Corrected by you" tone="neutral" icon="person-outline" /> : <View />}
++//         <Pressable accessibilityRole="button" onPress={openFix} hitSlop={8} style={s.fixBtn}><Icon name='create-outline' size={15} color={theme.muted} /><Text style={s.fixText}>{diagnosis.correction ? 'Change' : 'Not right?'}</Text></Pressable>
++//       </View>
++//     </View>
++//     <Sheet visible={guideOpen} onClose={() => setGuideOpen(false)} title={mode === 'advanced' ? 'Advanced care' : 'Quick care'}>
++//       {mode && pending[mode] ? <PlantGrowthLoader compact stepMs={380} label={mode === 'advanced' ? 'Preparing advanced guidance…' : 'Loading quick guidance…'} /> : null}
++//       {mode && errors[mode] ? <><Banner tone="error" text={errors[mode] ?? ''} /><Button label="Try Again" icon="refresh" onPress={() => void choose(mode, true)} /></> : null}
++//       {mode && guidance && !pending[mode] && !errors[mode] ? <><GuidanceMarkdown markdown={guidance.markdown} /><View style={{ height: 12 }} /><PlantPicker plants={data.plants} name={plantName} selectedId={plantSel} error={plantErr} onChange={pickPlant} /><Button label="Start Care Plan" icon="clipboard-outline" color={tone.main} onPress={() => void startPlan()} /></> : null}
++//     </Sheet>
++//     <Sheet visible={fixing} onClose={() => setFixing(false)} title="What is it?">
++//       <View style={[ui.rowWrap, { marginTop: 4 }]}>{labelsFor(diagnosis.crop).map((option) => <Choice key={option.label} label={displayCondition(option.condition)} active={pick?.label === option.label} onPress={() => setPick(option)} />)}</View>
++//       <View style={s.shareRow}><View style={{ flex: 1 }}><Text style={s.shareText}>Share photo to improve the model</Text><Pressable accessibilityRole="link" onPress={openTerms} hitSlop={6}><Text style={s.termsLink}>Terms</Text></Pressable></View><Switch value={shareOn} onValueChange={toggleShare} trackColor={{ true: theme.primary, false: theme.border }} thumbColor={theme.surface} /></View>
++//       {fixError ? <Banner tone="error" text={fixError} /> : null}
++//       <Button label="Save" icon="checkmark" disabled={!pick} onPress={() => void saveFix()} />
++//     </Sheet>
++//     {viewOnly ? <>
++//       {plans.length ? plans.map((plan, i) => <Button key={plan.id} label={plans.length > 1 ? `Open plan ${i + 1}` : "Open plan"} icon="clipboard-outline" color={tone.main} onPress={() => router.push({ pathname: '/care-plan', params: { id: plan.id } })} />)
++//         : linked ? <Button label={linked.name} icon="leaf" outline onPress={() => router.push({ pathname: '/journal', params: { plantId: linked.id } })} /> : null}
++//     </> : diagnosis.status === 'Unhealthy' ? <>
++//       {(['quick', 'advanced'] as const).map((option) => <Pressable key={option} accessibilityRole="button" accessibilityState={{ selected: mode === option }} onPress={() => void choose(option)} style={[s.option, mode === option && { borderColor: tone.main }]}>
++//         <View style={[s.optionIcon, { backgroundColor: mode === option ? tone.main : tone.soft }]}><Icon name={option === 'quick' ? 'flash-outline' : 'sparkles-outline'} size={18} color={mode === option ? '#fff' : tone.main} /></View>
++//         <Text style={[s.optionTitle, { flex: 1 }]}>{option === 'quick' ? 'Quick care' : 'Advanced care'}</Text>
++//         <Icon name={mode === option ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={mode === option ? tone.main : theme.border} />
++//       </Pressable>)}
++
++//     </> : <>
++//       <Card style={{ backgroundColor: tone.soft }}><Info>{diagnosis.status === 'Healthy' ? 'Looks healthy. Keep it up!' : 'Not sure. Try a clearer photo.'}</Info></Card>
++//       {linked ? <Button label={linked.name} icon="leaf" color={tone.main} onPress={() => router.push({ pathname: '/journal', params: { plantId: linked.id } })} /> : <Button label="Save to plant" icon="leaf-outline" color={tone.main} onPress={() => { setPlantErr(''); setSaveOpen(true); }} />}
++//     </>}
++//     {viewOnly ? null : <Button label="Scan again" icon="scan-outline" onPress={() => router.replace('/scan')} outline />}
++//     <Sheet visible={saveOpen} onClose={() => setSaveOpen(false)} title="Save to plant">
++//       <PlantPicker plants={data.plants} name={plantName} selectedId={plantSel} error={plantErr} onChange={pickPlant} />
++//       <Button label="Save" icon="checkmark" color={tone.main} onPress={() => void saveToPlant()} />
++//     </Sheet>
++//   </Page>;
++// }
++// const s = StyleSheet.create({
++//   hero: { height: 190, borderRadius: 24, backgroundColor: theme.surfaceAlt, alignItems: 'center', justifyContent: 'center', marginBottom: -28 },
++//   heroPill: { position: 'absolute', top: 14, left: 14, right: 14, alignItems: 'center' },
++//   sheet: { backgroundColor: theme.surface, borderRadius: 22, padding: 16, marginBottom: 14, ...shadow },
++//   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
++//   divider: { width: 1, height: 16, backgroundColor: theme.border, marginHorizontal: 4 },
++//   meta: { color: theme.muted, fontFamily: font.regular, fontSize: type.body },
++//   facts: { flexDirection: 'row', justifyContent: 'space-between' },
++//   fact: { flex: 1, alignItems: 'center', gap: 4 },
++//   factIcon: { width: 36, height: 36, borderRadius: 11, backgroundColor: theme.primarySoft, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
++//   factValue: { fontFamily: font.semibold, color: theme.text, fontSize: type.small },
++//   factLabel: { color: theme.muted, fontFamily: font.regular, fontSize: type.caption, textAlign: 'center' },
++//   small: { color: theme.muted, fontFamily: font.regular, fontSize: type.small, lineHeight: lineHeight(type.small) },
++//   option: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, backgroundColor: theme.surface, borderColor: theme.surface, borderWidth: 1.5, borderRadius: theme.radius, marginBottom: 9, ...shadow },
++//   optionIcon: { width: 36, height: 36, borderRadius: 11, backgroundColor: theme.primarySoft, alignItems: 'center', justifyContent: 'center' },
++//   fixRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 18 },
++//   fixBtn: { flexDirection: 'row', alignItems: 'center', gap: 5 },
++//   fixText: { color: theme.muted, fontFamily: font.medium, fontSize: type.small },
++//   shareRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingVertical: 10, marginBottom: 6, borderTopWidth: 1, borderColor: theme.border },
++//   termsLink: { color: theme.primary, fontFamily: font.semibold, fontSize: type.small, marginTop: 2, textDecorationLine: 'underline' },
++//   shareText: { color: theme.text, fontFamily: font.regular, fontSize: type.body },
++//   optionTitle: { color: theme.text, fontSize: type.body, fontFamily: font.semibold },
++// });
++
+ import { useCallback, useEffect, useRef, useState } from 'react';
+ import { Animated, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+@@ -12,6 +193,8 @@ import { ApiError } from '../services/api/client';
+ import { loadGuidance } from '../services/api/guidance';
+ import { useLocalStore } from '../services/storage/LocalStore';
+ import PlantPicker from '../components/PlantPicker';
++import PersistedPhoto from '../components/PersistedPhoto';
++import { isLowConfidence } from '../services/api/diagnose';
+ import { resolvePlant, uid } from '../services/plants/resolve';
+ import type { CarePlan, GuidanceMode } from '../types/models';
+ import { font, shadow, statusColors, statusTone, theme, type, lineHeight } from '../theme';
+@@ -110,13 +293,16 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
+     } catch (cause) { setFixError(`Could not save: ${String(cause)}`); }
+   };
+   return <Page back tint={tone.tint} right={viewOnly ? undefined : <RoundButton icon="time-outline" label="History" onPress={() => router.push('/history')} />} hero={<View style={[s.hero, { backgroundColor: tone.soft }]}>
+-    <PopIn delay={120}><LeafArt size={140} icon={diagnosis.status === 'Healthy' ? 'leaf' : diagnosis.status === 'Unhealthy' ? 'bug-outline' : 'help-circle-outline'} colors={tone} /></PopIn>
++    {diagnosis.photoUri
++      ? <PersistedPhoto uri={diagnosis.photoUri} height={190} cover />
++      : <PopIn delay={120}><LeafArt size={140} icon={diagnosis.status === 'Healthy' ? 'leaf' : diagnosis.status === 'Unhealthy' ? 'bug-outline' : 'help-circle-outline'} colors={tone} /></PopIn>}
+     <View style={s.heroPill}><Pill label={diagnosis.status} tone={statusTone(diagnosis.status)} icon={diagnosis.status === 'Healthy' ? 'checkmark-circle-outline' : diagnosis.status === 'Unhealthy' ? 'alert-circle-outline' : 'help-circle-outline'} /></View>
+   </View>}>
+     <View style={s.sheet}>
+       <Text style={ui.serifTitle}>{displayCondition(diagnosis.condition)}</Text>
+       <View style={{ height: 14 }} />
+       <View style={s.facts}>{facts.map((fact) => <View key={fact.label} style={s.fact}><View style={[s.factIcon, { backgroundColor: tone.soft }]}><Icon name={fact.icon} size={17} color={tone.main} /></View><Text style={[s.factValue, fact.label === 'Status' && { color: tone.main }]} numberOfLines={1}>{fact.value}</Text><Text style={s.factLabel} numberOfLines={2}>{fact.label}</Text></View>)}</View>
++      {isLowConfidence(diagnosis) ? <View style={{ marginTop: 14 }}><Banner tone="warn" text='The model is not sure. Try a clearer photo, or tap "Not right?" to fix it.' /></View> : null}
+       <View style={s.fixRow}>
+         {diagnosis.correction ? <Pill label="Corrected by you" tone="neutral" icon="person-outline" /> : <View />}
+         <Pressable accessibilityRole="button" onPress={openFix} hitSlop={8} style={s.fixBtn}><Icon name='create-outline' size={15} color={theme.muted} /><Text style={s.fixText}>{diagnosis.correction ? 'Change' : 'Not right?'}</Text></Pressable>
+@@ -136,15 +322,15 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
+     {viewOnly ? <>
+       {plans.length ? plans.map((plan, i) => <Button key={plan.id} label={plans.length > 1 ? `Open plan ${i + 1}` : "Open plan"} icon="clipboard-outline" color={tone.main} onPress={() => router.push({ pathname: '/care-plan', params: { id: plan.id } })} />)
+         : linked ? <Button label={linked.name} icon="leaf" outline onPress={() => router.push({ pathname: '/journal', params: { plantId: linked.id } })} /> : null}
+-    </> : diagnosis.status === 'Unhealthy' ? <>
++    </> : diagnosis.status !== 'Healthy' ? <>
++      {diagnosis.status === 'Uncertain' ? <Card style={{ backgroundColor: tone.soft }}><Info>Confidence is below 60%, so you can still check care guidance or scan a clearer leaf photo.</Info></Card> : null}
+       {(['quick', 'advanced'] as const).map((option) => <Pressable key={option} accessibilityRole="button" accessibilityState={{ selected: mode === option }} onPress={() => void choose(option)} style={[s.option, mode === option && { borderColor: tone.main }]}>
+         <View style={[s.optionIcon, { backgroundColor: mode === option ? tone.main : tone.soft }]}><Icon name={option === 'quick' ? 'flash-outline' : 'sparkles-outline'} size={18} color={mode === option ? '#fff' : tone.main} /></View>
+         <Text style={[s.optionTitle, { flex: 1 }]}>{option === 'quick' ? 'Quick care' : 'Advanced care'}</Text>
+         <Icon name={mode === option ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={mode === option ? tone.main : theme.border} />
+       </Pressable>)}
+-
+     </> : <>
+-      <Card style={{ backgroundColor: tone.soft }}><Info>{diagnosis.status === 'Healthy' ? 'Looks healthy. Keep it up!' : 'Not sure. Try a clearer photo.'}</Info></Card>
++      <Card style={{ backgroundColor: tone.soft }}><Info>Looks healthy. Keep it up!</Info></Card>
+       {linked ? <Button label={linked.name} icon="leaf" color={tone.main} onPress={() => router.push({ pathname: '/journal', params: { plantId: linked.id } })} /> : <Button label="Save to plant" icon="leaf-outline" color={tone.main} onPress={() => { setPlantErr(''); setSaveOpen(true); }} />}
+     </>}
+     {viewOnly ? null : <Button label="Scan again" icon="scan-outline" onPress={() => router.replace('/scan')} outline />}
+@@ -155,7 +341,7 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
+   </Page>;
+ }
+ const s = StyleSheet.create({
+-  hero: { height: 190, borderRadius: 24, backgroundColor: theme.surfaceAlt, alignItems: 'center', justifyContent: 'center', marginBottom: -28 },
++  hero: { height: 190, borderRadius: 24, overflow: 'hidden', backgroundColor: theme.surfaceAlt, alignItems: 'center', justifyContent: 'center', marginBottom: -28 },
+   heroPill: { position: 'absolute', top: 14, left: 14, right: 14, alignItems: 'center' },
+   sheet: { backgroundColor: theme.surface, borderRadius: 22, padding: 16, marginBottom: 14, ...shadow },
+   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+diff --git a/src/app/scan.tsx b/src/app/scan.tsx
+index e9bf2ca..a0af313 100755
+--- a/src/app/scan.tsx
++++ b/src/app/scan.tsx
+@@ -35,6 +35,7 @@ function LiveScan() {
+       await update((data) => ({ ...data, diagnoses: [...data.diagnoses, diagnosis], guidance: guidance ? [...data.guidance.filter((item) => item.id !== guidance.id), guidance] : data.guidance }));
+       if (!controller.signal.aborted) router.replace({ pathname: '/result', params: { id: diagnosis.id } });
+     } catch (cause) {
++      console.error('[scan] save/navigate failed:', cause);
+       if (controller.signal.aborted) return;
+       setRunning(false);
+       setError(cause instanceof ApiError ? cause.message : 'Could not save the result. Please retry.');
+diff --git a/src/app/schedule.tsx b/src/app/schedule.tsx
+index 208125b..1d5cb42 100755
+--- a/src/app/schedule.tsx
++++ b/src/app/schedule.tsx
+@@ -1,5 +1,113 @@
++// import { useMemo, useState } from 'react';
++// import { Pressable, StyleSheet, Text, View } from 'react-native';
++// import { router } from 'expo-router';
++// import { Button, Icon, Page, Pill, SectionTitle, ui, type IconName } from '../components/Ui';
++// import { useLocalStore } from '../services/storage/LocalStore';
++// import { formatTime } from '../services/routine/schedule';
++// import { useToggleSlot } from '../services/routine/useToggleSlot';
++// import type { ScheduleSlot } from '../types/models';
++// import { font, shadow, theme, type, lineHeight } from '../theme';
++// import { plural, LOCALE } from '../utils/dates';
++
++// type Item = { id: string; date: string; time: number; plantName: string; planId: string; task: string; note?: string; kind: ScheduleSlot['kind'] | 'checkin'; remind?: boolean; done?: boolean; slotId?: string };
++// const kindIcon: Record<Item['kind'], IconName> = { water: 'water-outline', treat: 'medkit-outline', prune: 'cut-outline', inspect: 'eye-outline', general: 'leaf-outline', checkin: 'notifications-outline' };
++// const weekdays = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
++// const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
++// const period = (minutes: number) => minutes < 12 * 60 ? 'Morning' : minutes < 17 * 60 ? 'Afternoon' : 'Evening';
++
++// export default function Schedule() {
++//   const { data } = useLocalStore();
++//   const toggleSlot = useToggleSlot();
++//   const today = iso(new Date());
++//   const [selected, setSelected] = useState(today);
++//   const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
++
++//   // Every saved schedule slot and check-in, across all plants.
++//   const items = useMemo(() => {
++//     const list: Item[] = [];
++//     data.plans.forEach((plan) => {
++//       const plantName = data.plants.find((p) => p.id === plan.plantId)?.name ?? 'Plant';
++//       plan.schedule?.slots.forEach((slot) => list.push({ id: `${plan.id}-${slot.id}`, date: slot.date, time: slot.time, plantName, planId: plan.id, task: slot.task, kind: slot.kind, remind: plan.schedule?.remind && !slot.done, done: slot.done, slotId: slot.id }));
++//       if (plan.checkInAt) { const d = new Date(plan.checkInAt); list.push({ id: `${plan.id}-checkin`, date: iso(d), time: d.getHours() * 60 + d.getMinutes(), plantName, planId: plan.id, task: 'Check-in: look at the plant and add a journal photo', kind: 'checkin' }); }
++//     });
++//     return list.sort((a, b) => a.time - b.time);
++//   }, [data.plans, data.plants]);
++//   const countByDate = useMemo(() => items.reduce<Record<string, number>>((acc, item) => { acc[item.date] = (acc[item.date] ?? 0) + 1; return acc; }, {}), [items]);
++//   const dayItems = items.filter((item) => item.date === selected);
++
++//   // Month grid starting on Monday.
++//   const first = month; const offset = (first.getDay() + 6) % 7;
++//   const daysInMonth = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
++//   const cells: (Date | null)[] = [...Array(offset).fill(null), ...Array.from({ length: daysInMonth }, (_, i) => new Date(first.getFullYear(), first.getMonth(), i + 1))];
++//   while (cells.length % 7) cells.push(null);
++//   const shiftMonth = (delta: number) => setMonth(new Date(month.getFullYear(), month.getMonth() + delta, 1));
++//   const selDate = new Date(`${selected}T00:00:00`);
++//   const groups = (['Morning', 'Afternoon', 'Evening'] as const).map((name) => ({ name, list: dayItems.filter((item) => period(item.time) === name) })).filter((g) => g.list.length);
++
++//   return <Page title="Schedule" tab="schedule">
++//     <View style={s.calendar}>
++//       <View style={s.monthRow}>
++//         <Pressable accessibilityRole="button" accessibilityLabel="Previous month" onPress={() => shiftMonth(-1)} style={s.arrow} hitSlop={8}><Icon name="chevron-back" size={18} color={theme.text} /></Pressable>
++//         <Text style={ui.serifMedium}>{month.toLocaleDateString(LOCALE, { month: 'long', year: 'numeric' })}</Text>
++//         <Pressable accessibilityRole="button" accessibilityLabel="Next month" onPress={() => shiftMonth(1)} style={s.arrow} hitSlop={8}><Icon name="chevron-forward" size={18} color={theme.text} /></Pressable>
++//       </View>
++//       <View style={s.week}>{weekdays.map((d) => <Text key={d} style={s.weekday}>{d}</Text>)}</View>
++//       <View style={s.grid}>{cells.map((day, i) => {
++//         if (!day) return <View key={`e${i}`} style={s.cell} />;
++//         const key = iso(day); const on = key === selected; const isToday = key === today; const n = countByDate[key] ?? 0;
++//         return <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${day.toDateString()}, ${plural(n, 'task')}`} onPress={() => setSelected(key)} style={s.cell}>
++//           <View style={[s.dayCircle, isToday && s.today, on && s.selected]}><Text style={[s.dayNum, on && { color: '#fff', fontFamily: font.bold }]}>{day.getDate()}</Text></View>
++//           <View style={s.dotRow}>{Array.from({ length: Math.min(n, 3) }).map((_, j) => <View key={j} style={[s.dot, on && { backgroundColor: theme.sage }]} />)}</View>
++//         </Pressable>;
++//       })}</View>
++//     </View>
++
++//     <SectionTitle title={selDate.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'short' })} />
++//     {groups.length ? groups.map((group) => <View key={group.name}>
++//       <View style={s.periodRow}><Icon name={group.name === 'Morning' ? 'sunny-outline' : group.name === 'Afternoon' ? 'partly-sunny-outline' : 'moon-outline'} size={15} color={theme.muted} /><Text style={ui.label}>{group.name}</Text></View>
++//       {group.list.map((item) => <Pressable key={item.id} accessibilityRole="button" onPress={() => router.push({ pathname: '/care-plan', params: { id: item.planId } })} style={({ pressed }) => [s.slot, pressed && { opacity: 0.7 }]}>
++//         <View style={s.timeCol}><Text style={s.time}>{formatTime(item.time)}</Text><View style={s.timeLine} /></View>
++//         <View style={s.slotBody}>
++//           <View style={s.slotHead}><View style={s.icon}><Icon name={kindIcon[item.kind]} size={17} /></View><Pill label={item.plantName} icon="leaf-outline" /><View style={{ flex: 1 }} />{item.slotId && item.date === today ? <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: !!item.done }} accessibilityLabel={item.task} hitSlop={10} onPress={() => void toggleSlot(item.planId, item.slotId!)}><Icon name={item.done ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={item.done ? theme.primary : theme.sage} /></Pressable> : item.done ? <Icon name="checkmark-circle" size={16} color={theme.primary} /> : item.remind ? <Icon name="notifications" size={15} color={theme.sage} /> : null}</View>
++//           <Text style={[s.task, item.done && { color: theme.muted, textDecorationLine: 'line-through' }]}>{item.task}</Text>
++//           {item.note ? <Text style={s.note}>{item.note}</Text> : null}
++//         </View>
++//       </Pressable>)}
++//     </View>) : <View style={s.empty}><Icon name="calendar-clear-outline" size={26} color={theme.sage} /><Text style={s.emptyText}>Nothing planned.</Text></View>}
++//     {data.plans.length ? null : <Button label="Scan a Leaf to Start" icon="scan-outline" onPress={() => router.push('/scan')} />}
++//   </Page>;
++// }
++// const CELL = `${100 / 7}%` as const;
++// const s = StyleSheet.create({
++//   calendar: { backgroundColor: theme.surface, borderRadius: 24, padding: 14, marginBottom: 14, ...shadow },
++//   monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
++//   arrow: { width: 34, height: 34, borderRadius: 12, backgroundColor: theme.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
++//   week: { flexDirection: 'row' },
++//   weekday: { width: CELL, textAlign: 'center', color: theme.muted, fontSize: type.small, fontFamily: font.semibold, marginBottom: 6 },
++//   grid: { flexDirection: 'row', flexWrap: 'wrap' },
++//   cell: { width: CELL, alignItems: 'center', paddingVertical: 3, minHeight: 46 },
++//   dayCircle: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
++//   today: { borderWidth: 1.5, borderColor: theme.sage },
++//   selected: { backgroundColor: theme.primary, borderColor: theme.primary },
++//   dayNum: { color: theme.text, fontFamily: font.regular, fontSize: type.body },
++//   dotRow: { flexDirection: 'row', gap: 2, height: 6, marginTop: 2 },
++//   dot: { width: 4, height: 4, borderRadius: 2, backgroundColor: theme.primary },
++//   periodRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8, marginTop: 4 },
++//   slot: { flexDirection: 'row', gap: 12, marginBottom: 10 },
++//   timeCol: { width: 50, alignItems: 'center' },
++//   time: { fontFamily: font.bold, color: theme.primary, fontSize: type.body, marginTop: 14 },
++//   timeLine: { flex: 1, width: 2, backgroundColor: theme.border, marginTop: 6, borderRadius: 1 },
++//   slotBody: { flex: 1, backgroundColor: theme.surface, borderRadius: 18, padding: 14, ...shadow },
++//   slotHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
++//   icon: { width: 30, height: 30, borderRadius: 10, backgroundColor: theme.primarySoft, alignItems: 'center', justifyContent: 'center' },
++//   task: { color: theme.text, fontSize: type.body, fontFamily: font.medium, lineHeight: lineHeight(type.body) },
++//   note: { color: theme.muted, fontFamily: font.regular, fontSize: type.small, lineHeight: lineHeight(type.small), marginTop: 4 },
++//   empty: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 20, borderWidth: 1, borderStyle: 'dashed', borderColor: theme.border, marginBottom: 16 },
++//   emptyText: { flex: 1, color: theme.muted, fontFamily: font.regular, fontSize: type.body, lineHeight: lineHeight(type.body) },
++// });
++
+ import { useMemo, useState } from 'react';
+-import { Pressable, StyleSheet, Text, View } from 'react-native';
++import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+ import { router } from 'expo-router';
+ import { Button, Icon, Page, Pill, SectionTitle, ui, type IconName } from '../components/Ui';
+ import { useLocalStore } from '../services/storage/LocalStore';
+@@ -8,13 +116,22 @@ import { useToggleSlot } from '../services/routine/useToggleSlot';
+ import type { ScheduleSlot } from '../types/models';
+ import { font, shadow, theme, type, lineHeight } from '../theme';
+ import { plural, LOCALE } from '../utils/dates';
++import { effective } from '../services/feedback/corrections';
+ 
+-type Item = { id: string; date: string; time: number; plantName: string; planId: string; task: string; note?: string; kind: ScheduleSlot['kind'] | 'checkin'; remind?: boolean; done?: boolean; slotId?: string };
++type Item = { id: string; date: string; time: number; plantName: string; photoUri?: string; planId: string; task: string; note?: string; kind: ScheduleSlot['kind'] | 'checkin'; remind?: boolean; done?: boolean; slotId?: string };
+ const kindIcon: Record<Item['kind'], IconName> = { water: 'water-outline', treat: 'medkit-outline', prune: 'cut-outline', inspect: 'eye-outline', general: 'leaf-outline', checkin: 'notifications-outline' };
+ const weekdays = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+ const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+ const period = (minutes: number) => minutes < 12 * 60 ? 'Morning' : minutes < 17 * 60 ? 'Afternoon' : 'Evening';
+ 
++function SlotThumb({ photoUri, kind }: { photoUri?: string; kind: Item['kind'] }) {
++  const [failed, setFailed] = useState(false);
++  if (photoUri && !failed) {
++    return <Image source={{ uri: photoUri }} style={s.thumb} resizeMode="cover" onError={() => setFailed(true)} />;
++  }
++  return <View style={s.icon}><Icon name={kindIcon[kind]} size={17} /></View>;
++}
++
+ export default function Schedule() {
+   const { data } = useLocalStore();
+   const toggleSlot = useToggleSlot();
+@@ -27,11 +144,16 @@ export default function Schedule() {
+     const list: Item[] = [];
+     data.plans.forEach((plan) => {
+       const plantName = data.plants.find((p) => p.id === plan.plantId)?.name ?? 'Plant';
+-      plan.schedule?.slots.forEach((slot) => list.push({ id: `${plan.id}-${slot.id}`, date: slot.date, time: slot.time, plantName, planId: plan.id, task: slot.task, kind: slot.kind, remind: plan.schedule?.remind && !slot.done, done: slot.done, slotId: slot.id }));
+-      if (plan.checkInAt) { const d = new Date(plan.checkInAt); list.push({ id: `${plan.id}-checkin`, date: iso(d), time: d.getHours() * 60 + d.getMinutes(), plantName, planId: plan.id, task: 'Check-in: look at the plant and add a journal photo', kind: 'checkin' }); }
++      const diagPhoto = data.diagnoses.find((d) => d.id === plan.diagnosisId && d.photoUri)?.photoUri
++        ?? data.diagnoses.map(effective).filter((d) => d.plantId === plan.plantId && d.photoUri).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.photoUri;
++      const journalPhoto = data.journal.filter((j) => j.plantId === plan.plantId && j.photoUri).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.photoUri;
++      const photoUri = diagPhoto ?? journalPhoto;
++
++      plan.schedule?.slots.forEach((slot) => list.push({ id: `${plan.id}-${slot.id}`, date: slot.date, time: slot.time, plantName, photoUri, planId: plan.id, task: slot.task, kind: slot.kind, remind: plan.schedule?.remind && !slot.done, done: slot.done, slotId: slot.id }));
++      if (plan.checkInAt) { const d = new Date(plan.checkInAt); list.push({ id: `${plan.id}-checkin`, date: iso(d), time: d.getHours() * 60 + d.getMinutes(), plantName, photoUri, planId: plan.id, task: 'Check-in: look at the plant and add a journal photo', kind: 'checkin' }); }
+     });
+     return list.sort((a, b) => a.time - b.time);
+-  }, [data.plans, data.plants]);
++  }, [data.plans, data.plants, data.diagnoses, data.journal]);
+   const countByDate = useMemo(() => items.reduce<Record<string, number>>((acc, item) => { acc[item.date] = (acc[item.date] ?? 0) + 1; return acc; }, {}), [items]);
+   const dayItems = items.filter((item) => item.date === selected);
+ 
+@@ -68,7 +190,7 @@ export default function Schedule() {
+       {group.list.map((item) => <Pressable key={item.id} accessibilityRole="button" onPress={() => router.push({ pathname: '/care-plan', params: { id: item.planId } })} style={({ pressed }) => [s.slot, pressed && { opacity: 0.7 }]}>
+         <View style={s.timeCol}><Text style={s.time}>{formatTime(item.time)}</Text><View style={s.timeLine} /></View>
+         <View style={s.slotBody}>
+-          <View style={s.slotHead}><View style={s.icon}><Icon name={kindIcon[item.kind]} size={17} /></View><Pill label={item.plantName} icon="leaf-outline" /><View style={{ flex: 1 }} />{item.slotId && item.date === today ? <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: !!item.done }} accessibilityLabel={item.task} hitSlop={10} onPress={() => void toggleSlot(item.planId, item.slotId!)}><Icon name={item.done ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={item.done ? theme.primary : theme.sage} /></Pressable> : item.done ? <Icon name="checkmark-circle" size={16} color={theme.primary} /> : item.remind ? <Icon name="notifications" size={15} color={theme.sage} /> : null}</View>
++          <View style={s.slotHead}><SlotThumb photoUri={item.photoUri} kind={item.kind} /><Pill label={item.plantName} icon="leaf-outline" /><View style={{ flex: 1 }} />{item.slotId && item.date === today ? <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: !!item.done }} accessibilityLabel={item.task} hitSlop={10} onPress={() => void toggleSlot(item.planId, item.slotId!)}><Icon name={item.done ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={item.done ? theme.primary : theme.sage} /></Pressable> : item.done ? <Icon name="checkmark-circle" size={16} color={theme.primary} /> : item.remind ? <Icon name="notifications" size={15} color={theme.sage} /> : null}</View>
+           <Text style={[s.task, item.done && { color: theme.muted, textDecorationLine: 'line-through' }]}>{item.task}</Text>
+           {item.note ? <Text style={s.note}>{item.note}</Text> : null}
+         </View>
+@@ -100,8 +222,9 @@ const s = StyleSheet.create({
+   slotBody: { flex: 1, backgroundColor: theme.surface, borderRadius: 18, padding: 14, ...shadow },
+   slotHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+   icon: { width: 30, height: 30, borderRadius: 10, backgroundColor: theme.primarySoft, alignItems: 'center', justifyContent: 'center' },
++  thumb: { width: 30, height: 30, borderRadius: 10, backgroundColor: theme.primarySoft },
+   task: { color: theme.text, fontSize: type.body, fontFamily: font.medium, lineHeight: lineHeight(type.body) },
+   note: { color: theme.muted, fontFamily: font.regular, fontSize: type.small, lineHeight: lineHeight(type.small), marginTop: 4 },
+   empty: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 20, borderWidth: 1, borderStyle: 'dashed', borderColor: theme.border, marginBottom: 16 },
+   emptyText: { flex: 1, color: theme.muted, fontFamily: font.regular, fontSize: type.body, lineHeight: lineHeight(type.body) },
+-});
++});
+\ No newline at end of file
+diff --git a/src/components/Ui.tsx b/src/components/Ui.tsx
+index b1efcd3..06a8119 100755
+--- a/src/components/Ui.tsx
++++ b/src/components/Ui.tsx
+@@ -145,10 +145,10 @@ export function InputAction({ value, onChangeText, placeholder, action, onAction
+   </View>;
+ }
+ 
+-export function Banner({ text, tone = 'demo' }: { text: string; tone?: 'demo' | 'error' | 'ok' }) {
+-  const bg = tone === 'error' ? theme.dangerSoft : tone === 'ok' ? theme.primarySoft : theme.demoBackground;
+-  const fg = tone === 'error' ? theme.danger : tone === 'ok' ? theme.primary : theme.demoText;
+-  const icon: IconName = tone === 'error' ? 'alert-circle-outline' : tone === 'ok' ? 'checkmark-circle-outline' : 'flask-outline';
++export function Banner({ text, tone = 'demo' }: { text: string; tone?: 'demo' | 'error' | 'ok' | 'warn' }) {
++  const bg = tone === 'error' ? theme.dangerSoft : tone === 'ok' ? theme.primarySoft : tone === 'warn' ? statusColors('Uncertain').soft : theme.demoBackground;
++  const fg = tone === 'error' ? theme.danger : tone === 'ok' ? theme.primary : tone === 'warn' ? statusColors('Uncertain').main : theme.demoText;
++  const icon: IconName = tone === 'error' ? 'alert-circle-outline' : tone === 'warn' ? 'help-circle-outline' : tone === 'ok' ? 'checkmark-circle-outline' : 'flask-outline';
+   return <FadeIn distance={8} style={[s.banner, { backgroundColor: bg }]}><Icon name={icon} size={17} color={fg} /><Text style={[s.bannerText, { color: fg }]}>{text}</Text></FadeIn>;
+ }
+ 
+diff --git a/src/services/api/client.ts b/src/services/api/client.ts
+index c11e601..00b5c2a 100755
+--- a/src/services/api/client.ts
++++ b/src/services/api/client.ts
+@@ -25,6 +25,29 @@ export function errorForStatus(status: number, detail?: string): ApiError {
+   return new ApiError(status >= 500 ? 'server' : 'http', detail ?? `Backend returned HTTP ${status}.`, status);
+ }
+ 
++// export async function requestJson(path: string, init: RequestInit = {}, signal?: AbortSignal, timeout = timeoutMs): Promise<unknown> {
++//   if (!apiBaseUrl) throw new ApiError('configuration', 'Set EXPO_PUBLIC_API_BASE_URL to a phone-reachable backend URL.');
++//   const controller = new AbortController();
++//   let timedOut = false;
++//   const abort = () => controller.abort();
++//   signal?.addEventListener('abort', abort, { once: true });
++//   const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeout);
++//   try {
++//     const response = await fetch(`${apiBaseUrl}${path}`, { ...init, signal: controller.signal });
++//     const raw = await response.text();
++//     if (!response.ok) throw errorForStatus(response.status, errorDetail(raw));
++//     try { return JSON.parse(raw); } catch { throw new ApiError('non-json', 'Backend returned a non-JSON response.'); }
++//   } catch (error) {
++//     if (error instanceof ApiError) throw error;
++//     if (timedOut) throw new ApiError('timeout', 'The request timed out.');
++//     if (signal?.aborted) throw new ApiError('cancelled', 'Request cancelled.');
++//     throw new ApiError('network', 'Cannot reach the backend. Check the phone and server network.');
++//   } finally {
++//     clearTimeout(timer);
++//     signal?.removeEventListener('abort', abort);
++//   }
++// }
++
+ export async function requestJson(path: string, init: RequestInit = {}, signal?: AbortSignal, timeout = timeoutMs): Promise<unknown> {
+   if (!apiBaseUrl) throw new ApiError('configuration', 'Set EXPO_PUBLIC_API_BASE_URL to a phone-reachable backend URL.');
+   const controller = new AbortController();
+@@ -38,6 +61,7 @@ export async function requestJson(path: string, init: RequestInit = {}, signal?:
+     if (!response.ok) throw errorForStatus(response.status, errorDetail(raw));
+     try { return JSON.parse(raw); } catch { throw new ApiError('non-json', 'Backend returned a non-JSON response.'); }
+   } catch (error) {
++    console.error('[api] fetch failed:', `${apiBaseUrl}${path}`, error);
+     if (error instanceof ApiError) throw error;
+     if (timedOut) throw new ApiError('timeout', 'The request timed out.');
+     if (signal?.aborted) throw new ApiError('cancelled', 'Request cancelled.');
+diff --git a/src/services/api/diagnose.ts b/src/services/api/diagnose.ts
+index 15b7458..a959444 100755
+--- a/src/services/api/diagnose.ts
++++ b/src/services/api/diagnose.ts
+@@ -3,9 +3,13 @@ import type { Diagnosis, DiagnosisStatus, Guidance } from '../../types/models';
+ import { ApiError, requestJson } from './client';
+ import { quickGuidance, treatmentMarkdown } from './guidance';
+ 
+-/** Below this confidence the result is shown as Uncertain instead of a firm answer. */
++/** Below this confidence the result gets a low-confidence warning (it still shows the disease and its treatment). */
+ export const UNCERTAIN_BELOW = 0.6;
+ 
++/** True when the model was not sure. A user correction overrides it. */
++export const isLowConfidence = (diagnosis: Pick<Diagnosis, 'confidence' | 'correction'>) =>
++  !diagnosis.correction && diagnosis.confidence !== undefined && diagnosis.confidence < UNCERTAIN_BELOW;
++
+ export type DiagnoseResult = { label: string; confidence: number; modelVersion?: string; treatment?: unknown; treatmentAvailable: boolean };
+ 
+ /** POST /diagnose → { success, label, confidence (0..1), model_version, treatment, treatment_available, message }. */
+@@ -23,15 +27,15 @@ export function adaptDiagnosis(value: unknown): DiagnoseResult {
+   };
+ }
+ 
+-export function statusFor(label: string, confidence: number): DiagnosisStatus {
+-  if (confidence < UNCERTAIN_BELOW) return 'Uncertain';
++/** Healthy or Unhealthy comes from the label; low confidence is a separate warning (see isLowConfidence). */
++export function statusFor(label: string): DiagnosisStatus {
+   return isHealthyLabel(label) ? 'Healthy' : 'Unhealthy';
+ }
+ 
+ /** Builds the stored diagnosis, plus the quick guidance when the response already carried the treatment record. */
+ export function toDiagnosis(result: DiagnoseResult, id: string, photoUri: string, createdAt = new Date().toISOString()): { diagnosis: Diagnosis; guidance?: Guidance } {
+   const { crop, condition } = parseLabel(result.label);
+-  const diagnosis: Diagnosis = { id, label: result.label, crop, condition, status: statusFor(result.label, result.confidence), confidence: result.confidence, createdAt, isMock: false, photoUri };
++  const diagnosis: Diagnosis = { id, label: result.label, crop, condition, status: statusFor(result.label), confidence: result.confidence, createdAt, isMock: false, photoUri };
+   let guidance: Guidance | undefined;
+   if (result.treatmentAvailable) {
+     try { guidance = quickGuidance(diagnosis, treatmentMarkdown(result.treatment)); } catch { guidance = undefined; } // fall back to GET /treatments on the result screen
+@@ -43,17 +47,34 @@ const mimeTypes: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg
+ export const mimeFor = (uri: string) => mimeTypes[uri.split('?')[0].split('.').pop()?.toLowerCase() ?? ''] ?? 'image/jpeg';
+ 
+ /** Uploads the photo as multipart field `file`. React Native's FormData takes a { uri, name, type } file part. */
++// export async function diagnosePhoto(uri: string, signal?: AbortSignal): Promise<DiagnoseResult> {
++//   const form = new FormData();
++//   if (typeof document !== 'undefined') {
++//     // Web: the browser's FormData needs a real Blob (the photo is a data or blob URL).
++//     const blob = await (await fetch(uri)).blob();
++//     const type = blob.type || 'image/jpeg';
++//     form.append('file', blob, `leaf.${type.split('/')[1] === 'jpeg' ? 'jpg' : type.split('/')[1] || 'jpg'}`);
++//   } else {
++//     const name = uri.split('/').pop() || 'leaf.jpg';
++//     form.append('file', { uri, name, type: mimeFor(uri) } as unknown as Blob);
++//   }
++//   const timeout = Number(process.env.EXPO_PUBLIC_DIAGNOSE_TIMEOUT_MS) > 0 ? Number(process.env.EXPO_PUBLIC_DIAGNOSE_TIMEOUT_MS) : 30000;
++//   return adaptDiagnosis(await requestJson('/diagnose', { method: 'POST', body: form }, signal, timeout));
++// }
++
+ export async function diagnosePhoto(uri: string, signal?: AbortSignal): Promise<DiagnoseResult> {
+   const form = new FormData();
+-  if (typeof document !== 'undefined') {
+-    // Web: the browser's FormData needs a real Blob (the photo is a data or blob URL).
+-    const blob = await (await fetch(uri)).blob();
+-    const type = blob.type || 'image/jpeg';
+-    form.append('file', blob, `leaf.${type.split('/')[1] === 'jpeg' ? 'jpg' : type.split('/')[1] || 'jpg'}`);
+-  } else {
+-    const name = uri.split('/').pop() || 'leaf.jpg';
+-    form.append('file', { uri, name, type: mimeFor(uri) } as unknown as Blob);
+-  }
++  const fileResponse = await fetch(uri);
++  const rawBlob = await fileResponse.blob();
++
++  const detected = (rawBlob.type || mimeFor(uri)).toLowerCase().split(';')[0];
++  const allowedTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
++  const finalType = allowedTypes.has(detected) ? detected : 'image/jpeg';
++  const ext = finalType === 'image/png' ? 'png' : finalType === 'image/webp' ? 'webp' : 'jpg';
++
++  const blob = new Blob([rawBlob], { type: finalType });
++  form.append('file', blob, `leaf.${ext}`);
++
+   const timeout = Number(process.env.EXPO_PUBLIC_DIAGNOSE_TIMEOUT_MS) > 0 ? Number(process.env.EXPO_PUBLIC_DIAGNOSE_TIMEOUT_MS) : 30000;
+   return adaptDiagnosis(await requestJson('/diagnose', { method: 'POST', body: form }, signal, timeout));
+ }
+diff --git a/src/services/feedback/corrections.ts b/src/services/feedback/corrections.ts
+index 4f9114d..fb3ee4d 100755
+--- a/src/services/feedback/corrections.ts
++++ b/src/services/feedback/corrections.ts
+@@ -1,10 +1,13 @@
++import { isHealthyLabel } from '../../data/labels';
+ import { hasConsent } from '../../data/terms';
+ import type { Correction, Diagnosis, LocalData } from '../../types/models';
+ 
+ /** The result to show: the user's correction wins over the model's answer. */
+ export function effective(diagnosis: Diagnosis): Diagnosis {
+   const c = diagnosis.correction;
+-  return c ? { ...diagnosis, label: c.label, condition: c.condition, status: c.status } : diagnosis;
++  if (c) return { ...diagnosis, label: c.label, condition: c.condition, status: c.status };
++  // Older scans were saved as 'Uncertain' when confidence was low; show them by their label instead.
++  return diagnosis.status === 'Uncertain' ? { ...diagnosis, status: isHealthyLabel(diagnosis.label) ? 'Healthy' : 'Unhealthy' } : diagnosis;
+ }
+ 
+ /** Saves a correction and drops guidance cached for the old answer, so care steps reload for the new one. */
+diff --git a/src/services/storage/photos.ts b/src/services/storage/photos.ts
+index 9c52001..c8d893b 100755
+--- a/src/services/storage/photos.ts
++++ b/src/services/storage/photos.ts
+@@ -15,9 +15,8 @@ export async function choosePhoto(source: 'camera' | 'library'): Promise<string
+   const asset = result.assets[0];
+   // Web has no app file system: keep the photo as a data URL so it survives a reload.
+   if (typeof document !== 'undefined') {
+-    if (asset.uri.startsWith('data:')) return asset.uri;
+-    const blob = await (await fetch(asset.uri)).blob();
+-    return await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(new Error('Could not read the photo.')); reader.readAsDataURL(blob); });
++    // Shrink it first: browser storage holds only ~5 MB, and a full phone photo would fill it in one scan.
++    return await shrinkForWeb(asset.uri);
+   }
+   const extensions: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/heic': 'heic', 'image/heif': 'heif', 'image/webp': 'webp' };
+   const extension = extensions[asset.mimeType ?? ''] ?? asset.fileName?.match(/\.(jpe?g|png|heic|heif|webp)$/i)?.[1]?.toLowerCase() ?? 'jpg';
+@@ -27,3 +26,22 @@ export async function choosePhoto(source: 'camera' | 'library'): Promise<string
+   new File(asset.uri).copy(file);
+   return file.uri;
+ }
++
++/** Web only: redraws the photo at most WEB_MAX_SIDE px on its long side as a JPEG data URL (about 100-200 KB). */
++const WEB_MAX_SIDE = 1024;
++export async function shrinkForWeb(uri: string): Promise<string> {
++  const image = await new Promise<HTMLImageElement>((resolve, reject) => {
++    const img = new window.Image();
++    img.onload = () => resolve(img);
++    img.onerror = () => reject(new Error('Could not read the photo.'));
++    img.src = uri;
++  });
++  const scale = Math.min(1, WEB_MAX_SIDE / Math.max(image.naturalWidth, image.naturalHeight));
++  const canvas = document.createElement('canvas');
++  canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
++  canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
++  const context = canvas.getContext('2d');
++  if (!context) throw new Error('Could not read the photo.');
++  context.drawImage(image, 0, 0, canvas.width, canvas.height);
++  return canvas.toDataURL('image/jpeg', 0.8);
++}
+diff --git a/tests/core.test.ts b/tests/core.test.ts
+index da6f02d..aa507be 100755
+--- a/tests/core.test.ts
++++ b/tests/core.test.ts
+@@ -42,7 +42,7 @@ test('backend error details and statuses map to distinct error codes', async ()
+   assert.equal(errorForStatus(500).code, 'server');
+ });
+ test('diagnose response becomes a stored diagnosis with its quick guidance', async () => {
+-  const { adaptDiagnosis, toDiagnosis, statusFor, mimeFor } = await import('../src/services/api/diagnose');
++  const { adaptDiagnosis, toDiagnosis, statusFor, isLowConfidence, mimeFor } = await import('../src/services/api/diagnose');
+   const result = adaptDiagnosis({ success: true, label: 'Tomato___Early_blight', confidence: 0.82, model_version: 'v1', treatment: tomatoBlight, treatment_available: true, message: 'Diagnosis completed.' });
+   const { diagnosis, guidance } = toDiagnosis(result, 'scan-1', 'file:///leaf.jpg', '2026-11-18T00:00:00Z');
+   assert.deepEqual([diagnosis.crop, diagnosis.condition, diagnosis.status, diagnosis.isMock, diagnosis.photoUri], ['Tomato', 'Early blight', 'Unhealthy', false, 'file:///leaf.jpg']);
+@@ -50,8 +50,15 @@ test('diagnose response becomes a stored diagnosis with its quick guidance', asy
+   assert.equal(guidance?.mode, 'quick');
+   const none = toDiagnosis(adaptDiagnosis({ label: 'Rice___Leaf_smut', confidence: 0.9, treatment: null, treatment_available: false }), 'scan-2', 'file:///b.png');
+   assert.equal(none.guidance, undefined);
+-  assert.equal(statusFor('Tomato___healthy', 0.85), 'Healthy');
+-  assert.equal(statusFor('Tomato___healthy', 0.4), 'Uncertain');
++  assert.equal(statusFor('Tomato___healthy'), 'Healthy');
++  // Low confidence still counts as Unhealthy (so it shows the treatment and the Unhealthy filter), with a warning.
++  const low = toDiagnosis(adaptDiagnosis({ label: 'Potato___Early_blight', confidence: 0.42, treatment: tomatoBlight, treatment_available: true }), 'scan-3', 'file:///c.jpg');
++  assert.equal(low.diagnosis.status, 'Unhealthy');
++  assert.ok(low.guidance);
++  assert.equal(isLowConfidence(low.diagnosis), true);
++  assert.equal(isLowConfidence(diagnosis), false);
++  const { effective } = await import('../src/services/feedback/corrections');
++  assert.equal(effective({ ...low.diagnosis, status: 'Uncertain' }).status, 'Unhealthy');
+   assert.throws(() => adaptDiagnosis({ label: 'Tomato___healthy', confidence: 87 }), ApiError);
+   assert.throws(() => adaptDiagnosis({ confidence: 0.5 }), ApiError);
+   assert.equal(mimeFor('file:///a/b.PNG'), 'image/png');

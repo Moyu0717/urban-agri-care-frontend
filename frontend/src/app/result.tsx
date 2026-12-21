@@ -202,6 +202,11 @@ import { font, shadow, statusColors, statusTone, theme, type, lineHeight, themed
 import PersistedPhoto from '../components/PersistedPhoto';
 import { useThemeVersion } from '../useThemeVersion';
 import { t } from '../i18n';
+import { ExplainCard, SecondOpinionCard } from '../components/InsightCards';
+import { explainDiagnosis } from '../services/insight/explain';
+import { secondOpinionFor } from '../services/insight/secondOpinion';
+import { parseLabel } from '../data/labels';
+import { L } from '../services/insight/text';
 
 export default function Result() {
   useThemeVersion();
@@ -328,6 +333,14 @@ function ResultBody({ id, viewOnly }: { id: string; viewOnly: boolean }) {
       </View> : null}
       {diagnosis.correction ? <View style={s.fixRow}><Pill label="Corrected by you" tone="neutral" icon="person-outline" /></View> : null}
     </View>
+    {stored && !diagnosis.correction && secondOpinionFor(stored) ? <SecondOpinionCard saved guesses={secondOpinionFor(stored)!} onRetake={() => router.replace('/scan')}
+      onPick={viewOnly ? undefined : (label) => { const { condition } = parseLabel(label); const shown = displayCondition(condition); void update((old) => applyCorrection(old, id, { label, condition: shown, status: shown === 'Healthy' ? 'Healthy' : 'Unhealthy', share: false, createdAt: new Date().toISOString() })).then(() => { setMode(null); toast('Result corrected'); }); }} /> : null}
+    {stored && !diagnosis.correction ? <ExplainCard reasons={explainDiagnosis(stored)} colour={tone.main} /> : null}
+    <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/chat', params: { id } })} style={[s.chatBtn, { borderColor: tone.main }]}>
+      <View style={[s.optionIcon, { backgroundColor: tone.soft, width: 38, height: 38 }]}><Icon name="chatbubbles-outline" size={19} color={tone.main} /></View>
+      <View style={{ flex: 1 }}><Text style={s.chatTitle}>{L('Ask about this leaf', 'Tanya tentang daun ini')}</Text><Text style={s.optionHint}>{L('Leaf chat in English or BM, based on this scan', 'Sembang daun dalam BM atau Inggeris, berdasarkan imbasan ini')}</Text></View>
+      <Icon name="arrow-forward" size={16} color={tone.main} />
+    </Pressable>
     <Sheet visible={guideOpen} onClose={() => setGuideOpen(false)} title={mode === 'advanced' ? 'Advanced care' : 'Quick care'}>
       {mode && pending[mode] ? <PlantGrowthLoader compact stepMs={380} label={mode === 'advanced' ? 'Preparing advanced guidance…' : 'Loading quick guidance…'} /> : null}
       {mode && errors[mode] ? <><Banner tone="error" text={errors[mode] ?? ''} /><Button label="Try Again" icon="refresh" onPress={() => void choose(mode, true)} /></> : null}
@@ -433,5 +446,7 @@ const s = themed(() => StyleSheet.create({
   termsLink: { color: theme.primary, fontFamily: font.semibold, fontSize: type.small, marginTop: 2, textDecorationLine: 'underline' },
   shareText: { color: theme.text, fontFamily: font.regular, fontSize: type.body },
   optionTitle: { color: theme.text, fontSize: type.title, fontFamily: font.bold },
+  chatBtn: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: theme.radius, borderWidth: 1.5, backgroundColor: theme.surface, marginBottom: 14, ...shadow },
+  chatTitle: { color: theme.text, fontSize: type.body, fontFamily: font.bold },
   optionHint: { color: theme.muted, fontSize: type.small, fontFamily: font.regular, lineHeight: lineHeight(type.small), marginTop: 2 },
 }));

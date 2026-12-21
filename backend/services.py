@@ -8,13 +8,14 @@ contract the API depends on: a non-empty label and a confidence in the 0..1
 range.
 """
 
-from classifier import MODEL_VERSION, LowQualityImageError, UnsupportedLeafError, predict_leaf
+from classifier import MODEL_VERSION, LowQualityImageError, NotSureError, UnsupportedLeafError, predict_leaf
 
 __all__ = [
     "DiagnosisUnavailableError",
     "InvalidPredictionError",
     "LowQualityImageError",
     "MODEL_VERSION",
+    "NotSureError",
     "UnsupportedLeafError",
     "diagnose_image",
 ]

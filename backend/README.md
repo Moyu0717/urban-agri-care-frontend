@@ -55,3 +55,17 @@ Test results on the 5,634 held-back test photos (run through this backend's own 
 Leaves of plants the model never saw (grape, soybean, squash): 87.8% turned away. Everyday objects (Caltech-101): 99.4% turned away.
 
 Tests: `python -m pytest tests -q` (set `TEST_LEAF_DIR` to a folder of class sub-folders to also check real photos).
+
+### New: explanation, second opinion, live scan and leaf chat
+
+* `/diagnose` also returns `explanation` (`explain.py`: where the model looked, how spread out, how much of that is leaf
+  and damaged tissue, and its colour; the app turns these into sentences in English or BM) and `top_predictions` (the model's
+  best 3 guesses). `EXPLANATION=0` turns the explanation off.
+* When the model is not sure (below the 0.45 threshold) the 422 answer keeps the same `detail` and adds `second_opinion`:
+  the two best guesses, so the app can show them side by side and suggest the next photo.
+* `POST /diagnose/live` (multipart `file`): a quick answer for the live camera, always HTTP 200 for a readable photo, with
+  `status` = `ok` / `not_sure` / `unsupported` / `not_leaf` / `retake`. No heatmap, severity or Pl@ntNet call.
+* `POST /leaf-chat` (`label`, `question`, optional `confidence`, `severity`, `affected_percent`, `care_guidance`, `history`,
+  `language`): answers questions about one scan from that scan and its treatments.json record. Questions about fruit, harvest,
+  eating or cooking, or about anything other than the leaf, are refused politely (`leaf_topic.py`, without calling the AI
+  when the words already make it clear); the AI is told to answer `OFF_TOPIC` for anything else off-topic.
