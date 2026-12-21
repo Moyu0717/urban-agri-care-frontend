@@ -44,11 +44,17 @@ export default function LeafChat() {
     } catch { /* left the screen */ } finally { if (!controller.signal.aborted) setSending(false); }
   };
 
-  return <Page title="Leaf chat" back>
+  // The input is pinned to the bottom (it rises with the keyboard), like any chat app.
+  return <Page title="Leaf chat" back footer={
+    <View style={s.inputRow}>
+      <TextInput value={text} onChangeText={setText} placeholder={L('Ask about this leaf…', 'Tanya tentang daun ini…')} placeholderTextColor={theme.muted} style={s.input} maxLength={500} multiline onSubmitEditing={() => void send(text)} />
+      <Pressable accessibilityRole="button" accessibilityLabel={L('Send', 'Hantar')} disabled={!text.trim() || sending} onPress={() => void send(text)} style={[s.send, (!text.trim() || sending) && { opacity: 0.4 }]}><Icon name="send" size={18} color="#fff" /></Pressable>
+    </View>
+  }>
     <View style={[s.scan, { backgroundColor: tone.soft }]}>
       <Icon name="leaf" size={18} color={tone.main} />
       <View style={{ flex: 1 }}><Text style={s.scanName}>{conditionName(diagnosis.label)}</Text>
-        <Text style={s.scanSub}>{L('Answers use only this scan and its care guidance. Leaf questions only: the model does not check fruit.', 'Jawapan hanya berdasarkan imbasan ini dan panduan rawatannya. Soalan tentang daun sahaja: model tidak memeriksa buah.')}</Text></View>
+        <Text style={s.scanSub}>{L('Questions about this leaf only.', 'Soalan tentang daun ini sahaja.')}</Text></View>
     </View>
     {messages.map((m, i) => <View key={i} style={[s.bubble, m.role === 'user' ? s.mine : s.theirs, m.offTopic && s.refused]}>
       {m.role === 'assistant' ? <GuidanceMarkdown markdown={m.content} /> : <Text style={s.mineText}>{m.content}</Text>}
@@ -56,10 +62,6 @@ export default function LeafChat() {
     </View>)}
     {sending ? <View style={[s.bubble, s.theirs, { flexDirection: 'row', gap: 8, alignItems: 'center' }]}><ActivityIndicator color={theme.primary} /><Text style={s.tag}>{L('Thinking…', 'Sedang berfikir…')}</Text></View> : null}
     {!messages.length ? <View style={s.chips}>{suggestedQuestions().map((q) => <Pressable key={q} accessibilityRole="button" onPress={() => void send(q)} style={s.chip}><Text style={s.chipText}>{q}</Text></Pressable>)}</View> : null}
-    <View style={s.inputRow}>
-      <TextInput value={text} onChangeText={setText} placeholder={L('Ask about this leaf…', 'Tanya tentang daun ini…')} placeholderTextColor={theme.muted} style={s.input} maxLength={500} multiline onSubmitEditing={() => void send(text)} />
-      <Pressable accessibilityRole="button" accessibilityLabel={L('Send', 'Hantar')} disabled={!text.trim() || sending} onPress={() => void send(text)} style={[s.send, (!text.trim() || sending) && { opacity: 0.4 }]}><Icon name="send" size={18} color="#fff" /></Pressable>
-    </View>
   </Page>;
 }
 
@@ -76,7 +78,7 @@ const s = themed(() => StyleSheet.create({
   chips: { gap: 8, marginBottom: 12 },
   chip: { alignSelf: 'flex-start', borderWidth: 1, borderColor: theme.primary, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
   chipText: { fontFamily: font.semibold, fontSize: type.small, color: theme.primary },
-  inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginTop: 6 },
+  inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   input: { flex: 1, minHeight: 44, maxHeight: 120, borderRadius: 16, backgroundColor: theme.surface, paddingHorizontal: 14, paddingVertical: 10, fontFamily: font.regular, fontSize: type.body, color: theme.text, ...shadow },
   send: { width: 44, height: 44, borderRadius: 22, backgroundColor: theme.primary, alignItems: 'center', justifyContent: 'center' },
 }));

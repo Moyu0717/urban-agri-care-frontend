@@ -1,5 +1,6 @@
-import type { ComponentProps, PropsWithChildren, ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
+import type { ComponentProps, ComponentRef, PropsWithChildren, ReactNode } from 'react';
+import { useRef } from 'react';
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
@@ -41,9 +42,9 @@ export function goTab(path: '/' | '/schedule' | '/plants' | '/history', from: Ta
  * Screen shell. `tab` shows the bottom navigation; `back` shows a round back button.
  * `title` is rendered as a bold heading unless `hero` replaces the header content.
  */
-export function Page({ title, subtitle, back = false, tab, right, hero, tint, children }: PropsWithChildren<{ title?: string; subtitle?: string; back?: boolean; tab?: TabKey; right?: ReactNode; hero?: ReactNode; tint?: string }>) {
-  return <SafeAreaView style={[s.safe, tint ? { backgroundColor: tint } : null]} edges={['top', 'left', 'right']}>
-    <ScrollView contentContainerStyle={[s.content, tab && { paddingBottom: 120 }]} keyboardShouldPersistTaps="handled">
+export function Page({ title, subtitle, back = false, tab, right, hero, tint, footer, children }: PropsWithChildren<{ title?: string; subtitle?: string; back?: boolean; tab?: TabKey; right?: ReactNode; hero?: ReactNode; tint?: string; /** Pinned under the scrolling content (e.g. a chat input); it rises with the keyboard and the list keeps to its end. */ footer?: ReactNode }>) {
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  const body = <ScrollView ref={scroller} style={{ flex: 1 }} contentContainerStyle={[s.content, tab && { paddingBottom: 120 }, footer ? { paddingBottom: 12 } : null]} keyboardShouldPersistTaps="handled" onContentSizeChange={footer ? () => scroller.current?.scrollToEnd({ animated: true }) : undefined}>
       {back || right ? <View style={s.topBar}>
         {back ? <RoundButton icon="chevron-back" label="Back" onPress={goBack} /> : <View />}
         {back && title ? <Text style={s.topTitle} numberOfLines={1}>{t(title)}</Text> : null}
@@ -53,7 +54,9 @@ export function Page({ title, subtitle, back = false, tab, right, hero, tint, ch
       {!back && title ? <Text style={s.title}>{t(title)}</Text> : null}
       {subtitle ? <Text style={s.subtitle}>{t(subtitle)}</Text> : null}
       <FadeIn>{children}</FadeIn>
-    </ScrollView>
+    </ScrollView>;
+  return <SafeAreaView style={[s.safe, tint ? { backgroundColor: tint } : null]} edges={footer ? ['top', 'left', 'right', 'bottom'] : ['top', 'left', 'right']}>
+    {footer ? <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">{body}<View style={s.footer}>{footer}</View></KeyboardAvoidingView> : body}
     {tab ? <TabBar active={tab} /> : null}
   </SafeAreaView>;
 }
@@ -197,6 +200,7 @@ export const ui = themed(() => StyleSheet.create({
 const s = themed(() => StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.background },
   content: { width: '100%', maxWidth: 540, alignSelf: 'center', paddingHorizontal: 18, paddingTop: 8, paddingBottom: 48 },
+  footer: { width: '100%', maxWidth: 540, alignSelf: 'center', paddingHorizontal: 18, paddingTop: 6, paddingBottom: 10 },
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, gap: 12 },
   topRight: { flexDirection: 'row', gap: 8 },
   topTitle: { flex: 1, textAlign: 'center', fontFamily: font.semibold, fontSize: type.body, color: theme.text },
