@@ -96,7 +96,7 @@ async function ensurePermission(Notifications: NotificationsApi): Promise<void> 
     requested.granted ||
     requested.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
   if (!grantedAfter) {
-    throw new Error(Platform.OS === 'android' ? 'Notifications are off. Turn them on in Android Settings > Apps > Expo Go > Notifications.' : 'Notifications are disabled in iPhone Settings > Expo Go > Notifications.');
+    throw new Error(Platform.OS === 'android' ? 'Notifications are off. Turn them on in Android Settings > Apps > Urban Agri-Care (or Expo Go) > Notifications.' : 'Notifications are off. Turn them on in iPhone Settings > Urban Agri-Care > Notifications (or Expo Go, when testing in Expo Go).');
   }
 }
 
@@ -159,6 +159,20 @@ export async function syncSlotReminders(
       }),
     ),
   );
+}
+
+/** A notification a few seconds after reminders are switched on, so the user sees right away that they arrive. */
+export async function confirmReminders(plantName: string, upcoming: number): Promise<void> {
+  const Notifications = Platform.OS === 'web' ? null : notifications();
+  if (!Notifications) return;
+  await Notifications.scheduleNotificationAsync({
+    content: {
+      title: 'Reminders are on',
+      body: upcoming ? `You'll get ${plantName}'s next ${upcoming === 1 ? 'care step' : `${upcoming} care steps`} here.` : `${plantName} has no upcoming care steps yet.`,
+      sound: true,
+    },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 3, ...channel() },
+  }).catch(() => undefined);
 }
 
 export function slotDate(slot: ScheduleSlot) {

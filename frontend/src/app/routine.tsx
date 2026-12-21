@@ -5,7 +5,7 @@ import { Banner, Button, Card, Choice, Icon, Page, ui, type IconName, Notice } f
 import { Sheet, useToast } from '../components/Motion';
 import { goHome } from '../components/Ui';
 import { useLocalStore } from '../services/storage/LocalStore';
-import { syncSlotReminders } from '../services/reminders/local';
+import { confirmReminders, syncSlotReminders } from '../services/reminders/local';
 import { PLANNER_SOURCE, defaultRoutine, formatTime, generateSchedule, routinePresets, tasksFromMarkdown } from '../services/routine/schedule';
 import type { Routine, ScheduleSlot } from '../types/models';
 import { font, isDark, theme, type, lineHeight, themed } from '../theme';
@@ -90,6 +90,7 @@ export default function RoutinePlanner() {
     try {
       await update((old) => ({ ...old, routine: next, plans: old.plans.map((item) => item.id === plan.id ? { ...item, schedule: { createdAt: new Date().toISOString(), source: PLANNER_SOURCE, slots: kept, remind: remindOn, notificationIds: ids } } : item) }));
       setPreview(false); setAdding(false);
+      if (remindOn && !plan.schedule?.remind) void confirmReminders(plant?.name ?? 'Your plant', ids.length);
       toast(blocked ? 'Schedule saved · notifications blocked' : remindOn ? 'Schedule saved · reminders on' : 'Schedule saved', blocked ? 'notifications-off' : remindOn ? 'notifications' : 'checkmark-circle');
       goHome();
     } catch { setMessage('Schedule was not saved.'); }

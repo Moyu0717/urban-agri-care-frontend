@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Banner, Button, Card, Icon, LeafArt, Page, Progress, RoundButton, ui, Notice, goHome } from '../components/Ui';
 import GuidanceMarkdown from '../components/GuidanceMarkdown';
-import { syncSlotReminders } from '../services/reminders/local';
+import { confirmReminders, syncSlotReminders } from '../services/reminders/local';
 import { useLocalStore } from '../services/storage/LocalStore';
 import { Dialog, PopIn, useToast } from '../components/Motion';
 import PlantPicker from '../components/PlantPicker';
@@ -53,7 +53,8 @@ export default function CarePlanScreen() {
     try {
       const ids = await syncSlotReminders(plant?.name ?? 'Your plant', plan.schedule.slots, on, plan.schedule.notificationIds);
       await update((old) => ({ ...old, plans: old.plans.map((item) => item.id === plan.id && item.schedule ? { ...item, schedule: { ...item.schedule, remind: on, notificationIds: ids } } : item) }));
-      toast(on ? 'Reminders on' : 'Reminders off', on ? 'notifications' : 'notifications-off');
+      if (on) void confirmReminders(plant?.name ?? 'Your plant', ids.length);
+      toast(on ? (ids.length ? 'Reminders on' : 'Reminders on · no upcoming steps') : 'Reminders off', on ? 'notifications' : 'notifications-off');
     } catch (cause) { setMessage(String(cause instanceof Error ? cause.message : cause)); }
   };
   const today = new Date(); const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
