@@ -10,6 +10,7 @@ import { LocalStoreProvider, useLocalStore } from '../services/storage/LocalStor
 import { useWelcomeSeen } from '../services/onboarding/welcome';
 import { font, isDark } from '../theme';
 import { useThemeVersion } from '../useThemeVersion';
+import AppSplash, { useMinimumTime } from '../components/AppSplash';
 
 const tabScreens = ['index', 'schedule', 'plants', 'history', 'welcome'];
 
@@ -20,7 +21,8 @@ const tabScreens = ['index', 'schedule', 'plants', 'history', 'welcome'];
 function Screens() {
   const { ready } = useLocalStore();
   const welcomeSeen = useWelcomeSeen();
-  if (!ready || welcomeSeen === null) return null;
+  const shown = useMinimumTime(1200);
+  if (!ready || welcomeSeen === null || !shown) return <AppSplash />;
   return <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>{tabScreens.map((name) => <Stack.Screen key={name} name={name} options={{ animation: 'none' }} />)}</Stack>;
 }
 
@@ -33,6 +35,6 @@ export default function Layout() {
     [font.semibold]: PlusJakartaSans_600SemiBold,
     [font.bold]: PlusJakartaSans_700Bold,
   });
-  if (!loaded && !failed) return null;
+  if (!loaded && !failed) return <AppSplash />;
   return <LocalStoreProvider><ToastProvider><StatusBar style={isDark ? 'light' : 'dark'} /><Screens /></ToastProvider></LocalStoreProvider>;
 }

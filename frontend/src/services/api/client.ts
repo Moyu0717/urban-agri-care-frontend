@@ -117,7 +117,11 @@ export async function requestJson(path: string, init: RequestInit = {}, signal?:
     try { return JSON.parse(raw); } catch { throw new ApiError('non-json', 'Backend returned a non-JSON response.'); }
   } catch (error) {
     // A photo the backend turned away (not a leaf, another plant…) is an answer, not a failure: don't log it as an error.
-    if (!(error instanceof ApiError && error.code === 'image')) console.error('[api] fetch failed:', `${apiBaseUrl}${path}`, error);
+    // A request the app cancelled itself (live scan's next frame, leaving a screen) is not a failure: stay quiet.
+    // Timeouts and lost connections are shown on screen, so they are only a warning here, not a red error overlay.
+    const cancelled = !timedOut && (signal?.aborted || controller.signal.aborted);
+    const quiet = cancelled || (error instanceof ApiError && error.code === 'image');
+    if (!quiet) (error instanceof ApiError ? console.error : console.warn)('[api] fetch failed:', `${apiBaseUrl}${path}`, error);
     if (error instanceof ApiError) throw error;
     if (timedOut) throw new ApiError('timeout', 'The request timed out.');
     if (signal?.aborted) throw new ApiError('cancelled', 'Request cancelled.');
