@@ -128,6 +128,7 @@ class SheetGesture {
   private close: () => void = () => {};
   private drag: Animated.Value;
   readonly grab;
+  readonly bar;
   readonly content;
   constructor(drag: Animated.Value) {
     this.drag = drag;
@@ -137,12 +138,13 @@ class SheetGesture {
       onPanResponderTerminate: () => this.settle(0, 0),
       onPanResponderTerminationRequest: () => false,
     };
-    // Grab bar + title: claim on touch-down (the close button inside still gets its own taps).
-    this.grab = PanResponder.create({
+    // Title row: claim on touch-down (the close button inside still gets its own taps); a drag moves the sheet.
+    this.grab = PanResponder.create({ onStartShouldSetPanResponder: () => true, onMoveShouldSetPanResponder: () => true, ...handlers });
+    // Grab bar: the same, and a plain tap on it closes too, like most bottom sheets.
+    this.bar = PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
       ...handlers,
-      // A tap on the bar (no real drag) also closes, like most bottom sheets.
       onPanResponderRelease: (_, g) => (Math.abs(g.dy) < 4 && Math.abs(g.dx) < 4 ? this.close() : this.settle(g.dy, g.vy)),
     });
     const wantsDrag = (dx: number, dy: number) => Platform.OS !== 'ios' && this.atTop && dy > 8 && Math.abs(dy) > Math.abs(dx) * 1.2;
@@ -183,8 +185,8 @@ export function Sheet({ visible, onClose, title, children }: PropsWithChildren<{
   return <Modal transparent visible={mounted} animationType="none" onRequestClose={onClose} statusBarTranslucent>
     <Animated.View style={[s.backdrop, { opacity: motion.fade }]}><Pressable accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={onClose} /></Animated.View>
     <Animated.View {...gesture.content.panHandlers} style={[s.sheet, lift, { transform: [{ translateY: motion.slide }] }]}>
+      <View {...gesture.bar.panHandlers} style={s.handleArea} accessibilityRole="button" accessibilityLabel="Close" accessibilityHint="Swipe down or tap to close"><View style={s.handle} /></View>
       <View {...gesture.grab.panHandlers}>
-        <View style={s.handleArea} accessibilityRole="button" accessibilityLabel="Close" accessibilityHint="Swipe down or tap to close"><View style={s.handle} /></View>
         {title ? <View style={s.sheetHead}><Text style={s.sheetTitle}>{t(title)}</Text><Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={10} style={s.close}><Ionicons name="close" size={20} color={theme.text} /></Pressable></View> : null}
       </View>
       <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ paddingBottom: 8 }} keyboardShouldPersistTaps="handled" scrollEventThrottle={16}

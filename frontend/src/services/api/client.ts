@@ -121,7 +121,9 @@ export async function requestJson(path: string, init: RequestInit = {}, signal?:
     // Timeouts and lost connections are shown on screen, so they are only a warning here, not a red error overlay.
     const cancelled = !timedOut && (signal?.aborted || controller.signal.aborted);
     const quiet = cancelled || (error instanceof ApiError && error.code === 'image');
-    if (!quiet) (error instanceof ApiError ? console.error : console.warn)('[api] fetch failed:', `${apiBaseUrl}${path}`, error);
+    // Only a server fault or a malformed reply is a red error; answers the app shows on screen (4xx) are warnings.
+    const serious = error instanceof ApiError && (error.code === 'server' || error.code === 'format' || error.code === 'non-json');
+    if (!quiet) (serious ? console.error : console.warn)('[api] fetch failed:', `${apiBaseUrl}${path}`, error);
     if (error instanceof ApiError) throw error;
     if (timedOut) throw new ApiError('timeout', 'The request timed out.');
     if (signal?.aborted) throw new ApiError('cancelled', 'Request cancelled.');
