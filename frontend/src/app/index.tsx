@@ -188,10 +188,10 @@ export default function Home() {
         <Icon name={streak ? 'flame' : 'flame-outline'} size={18} color={FLAME} />
         <Text style={s.streakText}>{t('{n}-day streak', { n: streak })}</Text>
       </PressScale></PopIn> : null}
-      <RoundButton icon="settings-outline" label="Settings" onPress={() => router.push('/settings')} />
+      <RoundButton icon="settings-outline" label={t('Settings')} onPress={() => router.push('/settings')} />
     </View>
-    {noBackup ? <FadeIn><Pressable accessibilityRole="button" accessibilityLabel="No backup yet. Open Settings to back up." onPress={() => router.push('/settings')} style={({ pressed }) => [s.backupHint, pressed && { opacity: 0.7 }]}>
-      <Icon name="alert-circle" size={16} color={theme.warning} /><Text style={s.backupHintText}>No backup yet</Text><Icon name="chevron-forward" size={14} color={theme.warning} />
+    {noBackup ? <FadeIn><Pressable accessibilityRole="button" accessibilityLabel={t('No backup yet')} onPress={() => router.push('/settings')} style={({ pressed }) => [s.backupHint, pressed && { opacity: 0.7 }]}>
+      <Icon name="alert-circle" size={16} color={theme.warning} /><Text style={s.backupHintText}>{t('No backup yet')}</Text><Icon name="chevron-forward" size={14} color={theme.warning} />
     </Pressable></FadeIn> : null}
 
     <FadeIn><PressScale accessibilityRole="button" accessibilityLabel={t('Check Plant Health')} scaleTo={0.97} onPress={() => router.push('/scan')} style={s.scanCard}>

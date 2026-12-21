@@ -103,4 +103,16 @@ export const ms: Record<string, string> = {
   'Leaf blast': 'Karah daun', 'Leaf scald': 'Melecur daun', 'Sheath blight': 'Hawar seludang', 'Leaf mold': 'Kulapuk daun',
   'Septoria leaf spot': 'Bintik daun Septoria', 'Spider mites': 'Hama labah-labah', 'Target spot': 'Bintik sasaran',
   'Tomato yellow leaf curl virus': 'Virus keriting daun kuning tomato', 'Tomato mosaic virus': 'Virus mozek tomato',
+  // Settings
+  'Settings': 'Tetapan', 'Phone': 'Telefon', 'Backup': 'Sandaran', 'Data': 'Data', 'No backup yet': 'Belum ada sandaran',
+  'Last backup {when}': 'Sandaran terakhir {when}', 'Back up': 'Sandar', 'Saving…': 'Menyimpan…', 'Restore': 'Pulihkan',
+  'No backups yet.': 'Belum ada sandaran.', 'Choose a file': 'Pilih fail', 'Clear all data': 'Padam semua data', 'Clear all data?': 'Padam semua data?',
+  'A backup is saved first.': 'Sandaran disimpan dahulu.', 'Clear all': 'Padam semua', 'Backup saved': 'Sandaran disimpan',
+  'Also save a copy somewhere else?': 'Simpan salinan di tempat lain juga?', 'Could not share the file': 'Fail tidak dapat dikongsi',
+  'Restore this backup?': 'Pulihkan sandaran ini?', '{when} · {n} plants. Replaces what is in the app now.': '{when} · {n} pokok. Menggantikan data dalam aplikasi sekarang.',
+  'Delete this backup?': 'Padam sandaran ini?', 'Backup failed: {reason}': 'Sandaran gagal: {reason}', 'Could not read the backup': 'Sandaran tidak dapat dibaca',
+  'the chosen file': 'fail yang dipilih', 'Could not read the file': 'Fail tidak dapat dibaca', 'Backup restored': 'Sandaran dipulihkan',
+  'Restore failed. Nothing was changed.': 'Pemulihan gagal. Tiada apa-apa diubah.', 'Backup deleted': 'Sandaran dipadam',
+  'Could not delete the backup': 'Sandaran tidak dapat dipadam', 'All data cleared': 'Semua data dipadam', 'Data was not cleared. Try again.': 'Data tidak dipadam. Cuba lagi.',
+  'How it works': 'Cara ia berfungsi',
 };
