@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { dateLocale } from '../i18n';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Banner, Button, Card, Icon, LeafArt, Page, Progress, RoundButton, ui, Notice, goHome } from '../components/Ui';
@@ -13,7 +14,7 @@ import StreakRow, { FLAME } from '../components/Streak';
 import { useToggleSlot } from '../services/routine/useToggleSlot';
 import type { CarePlan, Plant } from '../types/models';
 import { font, shadow, theme, type, lineHeight, themed } from '../theme';
-import { formatDate, LOCALE } from '../utils/dates';
+import { formatDate } from '../utils/dates';
 import { effective } from '../services/feedback/corrections';
 import { useThemeVersion } from '../useThemeVersion';
 
@@ -92,7 +93,7 @@ export default function CarePlanScreen() {
         {days.length ? <View style={{ marginBottom: 8 }}><StreakRow days={days} streak={streak} right={<Pressable accessibilityRole="switch" accessibilityLabel="Reminders" accessibilityState={{ checked: !!plan.schedule?.remind }} onPress={() => void toggleRemind()} hitSlop={8} style={[s.bell, plan.schedule?.remind && s.bellOn]}><Icon name={plan.schedule?.remind ? 'notifications' : 'notifications-off-outline'} size={16} color={plan.schedule?.remind ? '#fff' : theme.muted} /></Pressable>} /></View> : null}
         {upcoming.map((slot) => { const canTick = slot.date === todayIso; return <Pressable key={slot.id} disabled={!canTick} accessibilityRole={canTick ? 'checkbox' : undefined} accessibilityState={canTick ? { checked: !!slot.done } : undefined} onPress={() => void toggleSlot(slot.id)} style={s.upRow}>
           {canTick ? <PopIn key={slot.done ? 'on' : 'off'}><View style={[s.check, slot.done && s.checkOn]}>{slot.done ? <Icon name="checkmark" size={16} color="#fff" /> : null}</View></PopIn> : null}
-          <Text style={s.upTime}>{canTick ? formatTime(slot.time) : `${new Date(`${slot.date}T00:00:00`).toLocaleDateString(LOCALE, { weekday: 'short' })} ${formatTime(slot.time)}`}</Text>
+          <Text style={s.upTime}>{canTick ? formatTime(slot.time) : `${new Date(`${slot.date}T00:00:00`).toLocaleDateString(dateLocale(), { weekday: 'short' })} ${formatTime(slot.time)}`}</Text>
           {/* Same layout as Home (Text inside a flex View) and redrawn when ticked: on Android the strikethrough was sometimes not drawn here. */}
           <View style={{ flex: 1 }}><Text key={`t${themeKey}-${slot.done ? 1 : 0}`} style={[s.upTask, slot.done && s.taskDone]} numberOfLines={2}>{slot.task}</Text></View>
           {isKeySlot(slot) ? <Icon name="star" size={14} color={FLAME} /> : null}

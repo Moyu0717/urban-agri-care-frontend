@@ -115,4 +115,10 @@ export const ms: Record<string, string> = {
   'Restore failed. Nothing was changed.': 'Pemulihan gagal. Tiada apa-apa diubah.', 'Backup deleted': 'Sandaran dipadam',
   'Could not delete the backup': 'Sandaran tidak dapat dipadam', 'All data cleared': 'Semua data dipadam', 'Data was not cleared. Try again.': 'Data tidak dipadam. Cuba lagi.',
   'How it works': 'Cara ia berfungsi',
+  // History, Gallery, Schedule, Weather
+  'Yesterday': 'Semalam', 'Morning': 'Pagi', 'Afternoon': 'Petang', 'Evening': 'Malam', 'All': 'Semua', 'Search': 'Cari',
+  '{n} photo': '{n} gambar', '{n} photos': '{n} gambar', 'All plants': 'Semua pokok', 'No saved diagnoses yet.': 'Belum ada diagnosis disimpan.',
+  'Delete this scan?': 'Padam imbasan ini?', 'Its photo is removed from the Gallery too.': 'Gambarnya juga dibuang dari Galeri.',
+  'No photos yet. Photos from scans and plant journals show up here.': 'Belum ada gambar. Gambar daripada imbasan dan jurnal pokok dipaparkan di sini.',
+  'Weather': 'Cuaca',
 };

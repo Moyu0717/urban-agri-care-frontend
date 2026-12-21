@@ -44,15 +44,17 @@ export function useForecast(): Forecast | null {
 /** Home: today's weather and what it means for the plants. Hidden until a forecast is available. */
 export default function WeatherCard({ forecast, today, plantNames }: { forecast: Forecast | null; today: string; plantNames: string[] }) {
   const [open, setOpen] = useState(false);
-  const day = dayOf(forecast, today);
+  // "Today" is the forecast place's own date (Open-Meteo answers in its time zone), which can differ from the phone's.
+  const placeToday = forecast?.now?.time.slice(0, 10) || today;
+  const day = dayOf(forecast, placeToday) ?? dayOf(forecast, today);
   if (!forecast || !day) return null;
   const advice = adviceFor(day, plantNames);
   // The icon and the first line are the weather right now; the advice below is today's forecast.
   const now = forecast.now;
   const sky = now ? describeCode(now.code, now.rainingMm) : null;
   const icon: IconName = sky ? skyIcons[sky.icon] : icons[advice.icon];
-  const next = forecast.days.filter((item) => item.date > today).slice(0, 3);
-  return <Pressable accessibilityRole="button" accessibilityLabel={`Weather. ${advice.text}`} onPress={() => setOpen((on) => !on)} style={[s.card, advice.warn && s.warn]}>
+  const next = forecast.days.filter((item) => item.date > day.date).slice(0, 3);
+  return <Pressable accessibilityRole="button" accessibilityLabel={`${t('Weather')}. ${advice.text}`} onPress={() => setOpen((on) => !on)} style={[s.card, advice.warn && s.warn]}>
     <View style={s.row}>
       <View style={[s.icon, advice.warn && { backgroundColor: theme.surface }]}><Icon name={icon} size={22} color={advice.warn ? theme.danger : theme.primary} /></View>
       <View style={{ flex: 1 }}>

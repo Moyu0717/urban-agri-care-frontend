@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { t } from '../i18n';
 import { FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -53,11 +54,11 @@ export default function Gallery() {
       {withPhotos.map((plant) => <Choice key={plant.id} label={plant.name} active={plantId === plant.id} icon="leaf-outline" onPress={() => setPlantId(plant.id)} />)}
     </ScrollView> : null}
     {photos.length ? <>
-      <Text style={s.count}>{photos.length} {photos.length === 1 ? 'photo' : 'photos'}</Text>
+      <Text style={s.count}>{t(photos.length === 1 ? '{n} photo' : '{n} photos', { n: photos.length })}</Text>
       <View style={s.grid} onLayout={(e) => setGridWidth(e.nativeEvent.layout.width)}>{tile > 0 && photos.map((photo, index) => <Pressable key={photo.uri} accessibilityRole="imagebutton" accessibilityLabel={`Photo, ${formatDateTime(photo.createdAt)}`} onPress={() => setOpenIndex(index)} style={({ pressed }) => [{ width: tile, height: tile }, pressed && { opacity: 0.8 }]}>
         <PersistedPhoto uri={photo.uri} height={tile} cover square />
       </Pressable>)}</View>
-    </> : <View style={s.empty}><Icon name="images-outline" size={30} color={theme.sage} /><Text style={s.emptyText}>No photos yet. Photos from scans and plant journals show up here.</Text>{data.plants.length ? <Button label="My Plants" icon="leaf-outline" onPress={() => router.navigate('/plants')} outline small /> : null}</View>}
+    </> : <View style={s.empty}><Icon name="images-outline" size={30} color={theme.sage} /><Text style={s.emptyText}>{t('No photos yet. Photos from scans and plant journals show up here.')}</Text>{data.plants.length ? <Button label="My Plants" icon="leaf-outline" onPress={() => router.navigate('/plants')} outline small /> : null}</View>}
 
     <Modal visible={openIndex !== null} animationType="fade" onRequestClose={() => setOpenIndex(null)} statusBarTranslucent>
       <SafeAreaView style={s.viewer}>

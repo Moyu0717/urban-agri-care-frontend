@@ -118,7 +118,8 @@ import { useUndoableDelete } from '../services/storage/useUndoableDelete';
 import { font, shadow, theme, type, lineHeight, themed } from '../theme';
 import { isKeySlot } from '../services/routine/streak';
 import { FLAME } from '../components/Streak';
-import { plural, LOCALE } from '../utils/dates';
+import { plural } from '../utils/dates';
+import { dateLocale, t } from '../i18n';
 import { effective } from '../services/feedback/corrections';
 import { Dialog, useToast } from '../components/Motion';
 import { livePlans, removeSchedule, removeSlot } from '../services/storage/planUpdates';
@@ -127,7 +128,8 @@ import { useThemeVersion } from '../useThemeVersion';
 
 type Item = { id: string; date: string; time: number; plantName: string; photoUri?: string; planId: string; task: string; note?: string; kind: ScheduleSlot['kind'] | 'checkin'; remind?: boolean; done?: boolean; slotId?: string; key?: boolean };
 const kindIcon: Record<Item['kind'], IconName> = { water: 'water-outline', treat: 'medkit-outline', prune: 'cut-outline', inspect: 'eye-outline', general: 'leaf-outline', checkin: 'notifications-outline' };
-const weekdays = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+// Monday first; the letters follow the app's language (5 Jan 2026 is a Monday).
+const weekdays = () => Array.from({ length: 7 }, (_, i) => new Date(2026, 0, 5 + i).toLocaleDateString(dateLocale(), { weekday: 'short' }).slice(0, 2));
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const period = (minutes: number) => minutes < 12 * 60 ? 'Morning' : minutes < 17 * 60 ? 'Afternoon' : 'Evening';
 
@@ -208,10 +210,10 @@ export default function Schedule() {
     <View style={s.calendar}>
       <View style={s.monthRow}>
         <Pressable accessibilityRole="button" accessibilityLabel="Previous month" onPress={() => shiftMonth(-1)} style={s.arrow} hitSlop={8}><Icon name="chevron-back" size={18} color={theme.text} /></Pressable>
-        <Text style={ui.serifMedium}>{month.toLocaleDateString(LOCALE, { month: 'long', year: 'numeric' })}</Text>
+        <Text style={ui.serifMedium}>{month.toLocaleDateString(dateLocale(), { month: 'long', year: 'numeric' })}</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="Next month" onPress={() => shiftMonth(1)} style={s.arrow} hitSlop={8}><Icon name="chevron-forward" size={18} color={theme.text} /></Pressable>
       </View>
-      <View style={s.week}>{weekdays.map((d) => <Text key={d} style={s.weekday}>{d}</Text>)}</View>
+      <View style={s.week}>{weekdays().map((d) => <Text key={d} style={s.weekday}>{d}</Text>)}</View>
       <View style={s.grid}>{cells.map((day, i) => {
         if (!day) return <View key={`e${i}`} style={s.cell} />;
         const key = iso(day); const on = key === selected; const isToday = key === today; const n = countByDate[key] ?? 0;
@@ -222,9 +224,9 @@ export default function Schedule() {
       })}</View>
     </View>
 
-    <SectionTitle title={selDate.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'short' })} />
+    <SectionTitle title={selDate.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'short' })} />
     {groups.length ? groups.map((group) => <View key={group.name}>
-      <View style={s.periodRow}><Icon name={group.name === 'Morning' ? 'sunny-outline' : group.name === 'Afternoon' ? 'partly-sunny-outline' : 'moon-outline'} size={15} color={theme.muted} /><Text style={ui.label}>{group.name}</Text></View>
+      <View style={s.periodRow}><Icon name={group.name === 'Morning' ? 'sunny-outline' : group.name === 'Afternoon' ? 'partly-sunny-outline' : 'moon-outline'} size={15} color={theme.muted} /><Text style={ui.label}>{t(group.name)}</Text></View>
       {group.list.map((item) => <Pressable key={item.id} accessibilityRole="button" onPress={() => router.push({ pathname: '/care-plan', params: { id: item.planId } })} style={({ pressed }) => [s.slot, pressed && { opacity: 0.7 }]}>
         <View style={s.timeCol}><Text style={s.time}>{formatTime(item.time)}</Text><View style={s.timeLine} /></View>
         <View style={s.slotBody}>

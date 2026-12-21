@@ -11,6 +11,7 @@
 // import { effective } from '../services/feedback/corrections';
 // import { Dialog, useToast } from '../components/Motion';
 import { useDeleteScan } from '../services/storage/useUndoableDelete';
+import { t } from '../i18n';
 
 // type Filter = 'All' | Diagnosis['status'];
 // const filters: Filter[] = ['All', 'Unhealthy', 'Healthy', 'Uncertain'];
@@ -139,7 +140,7 @@ export default function History() {
   return <Page title="All Diagnoses" tab="history">
     <View style={s.search}>
       <Icon name="search-outline" size={17} color={theme.muted} />
-      <TextInput style={s.searchInput} placeholder="Search" placeholderTextColor={theme.muted} value={query} onChangeText={setQuery} accessibilityLabel="Search diagnoses" />
+      <TextInput style={s.searchInput} placeholder={t('Search')} placeholderTextColor={theme.muted} value={query} onChangeText={setQuery} accessibilityLabel="Search diagnoses" />
       {query ? <Pressable accessibilityLabel="Clear search" onPress={() => setQuery('')} hitSlop={8}><Icon name="close-circle" size={17} color={theme.muted} /></Pressable> : null}
     </View>
     <View style={s.filters}>
@@ -149,7 +150,7 @@ export default function History() {
         const n = statusCount(key);
         return <Pressable key={key} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => setFilter(key)} style={[s.status, on && { backgroundColor: color, borderColor: color }]}>
           {key === 'All' ? null : <View style={[s.dot, { backgroundColor: on ? '#fff' : color }]} />}
-          <Text style={[s.statusText, on && { color: '#fff' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{n ? `${key} (${n})` : key}</Text>
+          <Text style={[s.statusText, on && { color: '#fff' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{n ? `${t(key)} (${n})` : t(key)}</Text>
         </Pressable>;
       })}
     </View>
@@ -167,19 +168,19 @@ export default function History() {
           <ScanThumb diagnosis={diagnosis} />
           <View style={s.cardBody}>
             <View style={s.cardTop}>
-              <Text style={s.cardTitle} numberOfLines={1}>{diagnosis.crop}</Text>
+              <Text style={s.cardTitle} numberOfLines={1}>{t(diagnosis.crop)}</Text>
               <View style={[s.badge, { backgroundColor: tone.soft }]}>
-                <Text style={[s.badgeText, { color: tone.main }]}>{diagnosis.status}</Text>
+                <Text style={[s.badgeText, { color: tone.main }]}>{t(diagnosis.status)}</Text>
               </View>
             </View>
-            <Text style={s.cardSub} numberOfLines={1}>{displayCondition(diagnosis.condition)}</Text>
+            <Text style={s.cardSub} numberOfLines={1}>{t(displayCondition(diagnosis.condition))}</Text>
             <Text style={s.meta} numberOfLines={1}>{formatWhen(diagnosis.createdAt)}{plant ? ` · ${plant}` : ''}</Text>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="Delete diagnosis" onPress={() => setDeleting(diagnosis)} hitSlop={8} style={s.trash}><Icon name="trash-outline" size={17} color={theme.danger} /></Pressable>
         </Pressable>
       );
-    }) : <Info>{data.diagnoses.length ? 'No match.' : 'No saved diagnoses yet.'}</Info>}
-    <Dialog visible={!!deleting} onClose={() => setDeleting(null)} icon="trash-outline" color={theme.danger} title="Delete this scan?" message={deleting ? `${deleting.crop} · ${displayCondition(deleting.condition)}${deleting.photoUri ? '. Its photo is removed from the Gallery too.' : ''}` : undefined} actions={[
+    }) : <Info>{t(data.diagnoses.length ? 'No match.' : 'No saved diagnoses yet.')}</Info>}
+    <Dialog visible={!!deleting} onClose={() => setDeleting(null)} icon="trash-outline" color={theme.danger} title="Delete this scan?" message={deleting ? `${t(deleting.crop)} · ${t(displayCondition(deleting.condition))}${deleting.photoUri ? `. ${t('Its photo is removed from the Gallery too.')}` : ''}` : undefined} actions={[
       { label: 'Delete', kind: 'danger', onPress: () => void remove() },
       { label: 'Cancel', kind: 'plain', onPress: () => setDeleting(null) },
     ]} />

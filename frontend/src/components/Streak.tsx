@@ -1,4 +1,4 @@
-import { LOCALE } from '../utils/dates';
+import { dateLocale, t } from '../i18n';
 import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { PopIn } from './Motion';
@@ -15,7 +15,7 @@ export default function StreakRow({ days, streak, right }: { days: ScheduleDay[]
     <View style={s.headRow}><View style={s.head}><Icon name={streak ? 'flame' : 'flame-outline'} size={18} color={FLAME} /><Text style={s.count}>{streak}-day streak</Text></View>{right}</View>
     <View style={s.flames}>{days.map((day) => { const d = new Date(`${day.date}T00:00:00`); return <View key={day.date} style={[s.day, day.state === 'future' && { opacity: 0.4 }]} accessibilityLabel={`${d.toDateString()}: ${day.state}`}>
       <PopIn key={day.state}><Icon name={day.state === 'done' ? 'flame' : 'flame-outline'} size={20} color={day.state === 'missed' ? theme.border : FLAME} /></PopIn>
-      <Text style={[s.label, day.date === todayIso && { color: theme.text, fontFamily: font.bold }]}>{day.date === todayIso ? 'Today' : d.toLocaleDateString(LOCALE, { weekday: 'short' })}</Text>
+      <Text style={[s.label, day.date === todayIso && { color: theme.text, fontFamily: font.bold }]}>{day.date === todayIso ? t('Today') : d.toLocaleDateString(dateLocale(), { weekday: 'short' })}</Text>
     </View>; })}</View>
   </View>;
 }
