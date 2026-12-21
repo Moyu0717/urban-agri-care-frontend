@@ -9,7 +9,8 @@
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#2F4B32",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.urbanagricare.app"
     },
     "android": {
       "adaptiveIcon": {
@@ -27,7 +28,20 @@
     "plugins": [
       "expo-status-bar",
       "expo-router",
-      "expo-notifications",
+      [
+        "expo-notifications",
+        {
+          "enableRemoteNotifications": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Urban Agri-Care opens your photos so you can check a leaf picture you already took.",
+          "cameraPermission": "Urban Agri-Care uses the camera to check your plant's leaves, including the live scan.",
+          "microphonePermission": false
+        }
+      ],
       "@react-native-community/datetimepicker",
       [
         "expo-location",
@@ -39,7 +53,8 @@
         "expo-camera",
         {
           "cameraPermission": "Urban Agri-Care uses the camera to check your plant's leaves, including the live scan.",
-          "recordAudioAndroid": false
+          "recordAudioAndroid": false,
+          "microphonePermission": false
         }
       ],
       [
