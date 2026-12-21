@@ -50,17 +50,15 @@ export default function Weather() {
   const humidity = Math.round(now ? now.humidity : day.humidity);
 
   return <Page title="Weather" back>
-    {/* Compact header (temperature left, details right) so today's tips sit near the top. */}
+    {/* Centred header; the degree sign hangs off the number so the digits sit in the middle. */}
     <View style={s.hero}>
-      <Text style={s.temp}>{temp}°</Text>
-      <View style={{ flex: 1 }}>
-        <Text style={s.range}>{label}</Text>
-        {day.tempMin !== undefined ? <Text style={s.sky}>{t('High {hi}° · Low {lo}°', { hi: Math.round(day.tempMax), lo: Math.round(day.tempMin) })} · {t('{h}% humid', { h: humidity })}</Text> : <Text style={s.sky}>{t('{h}% humid', { h: humidity })}</Text>}
-        <Text style={s.place} numberOfLines={1}>{place}</Text>
-      </View>
-      {view.forecast.approximate ? <Pressable accessibilityRole="button" accessibilityLabel={t('Use my location')} disabled={locating} onPress={() => void locateMe()} style={({ pressed }) => [s.locate, (pressed || locating) && { opacity: 0.6 }]}>
+      <Text style={s.place} numberOfLines={1}>{place}</Text>
+      {view.forecast.approximate ? <Pressable accessibilityRole="button" disabled={locating} onPress={() => void locateMe()} style={({ pressed }) => [s.locate, (pressed || locating) && { opacity: 0.6 }]}>
         <Icon name="locate-outline" size={14} color={theme.primary} /><Text style={s.locateText}>{t(locating ? 'Finding you…' : 'Use my location')}</Text>
       </Pressable> : null}
+      <View style={s.tempRow}><Text style={s.temp}>{temp}</Text><Text style={s.deg}>°</Text></View>
+      <Text style={s.range}>{label}</Text>
+      <Text style={s.sky}>{day.tempMin !== undefined ? `${t('High {hi}° · Low {lo}°', { hi: Math.round(day.tempMax), lo: Math.round(day.tempMin) })} · ` : ''}{t('{h}% humid', { h: humidity })}</Text>
     </View>
 
     <Card style={s.card}>
@@ -96,12 +94,14 @@ export default function Weather() {
 const skyIcons: Record<ReturnType<typeof describeCode>['icon'], IconName> = { rainy: 'rainy-outline', sunny: 'sunny-outline', cloudy: 'cloudy-outline', thunder: 'thunderstorm-outline' };
 
 const s = themed(() => StyleSheet.create({
-  hero: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 10 },
-  place: { fontFamily: font.regular, fontSize: type.caption, color: theme.muted, marginTop: 2 },
+  hero: { alignItems: 'center', paddingBottom: 10 },
+  tempRow: { flexDirection: 'row', justifyContent: 'center' },
+  deg: { position: 'absolute', right: -18, top: 0, fontFamily: font.bold, fontSize: 40, lineHeight: 52, color: theme.text },
+  place: { fontFamily: font.medium, fontSize: type.small, color: theme.muted, textAlign: 'center' },
   temp: { fontFamily: font.bold, fontSize: 52, color: theme.text, lineHeight: 62 },
   range: { fontFamily: font.semibold, fontSize: type.body, color: theme.text },
-  sky: { fontFamily: font.regular, fontSize: type.small, color: theme.muted, marginTop: 2 },
-  locate: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: theme.primarySoft },
+  sky: { fontFamily: font.regular, fontSize: type.small, color: theme.muted, marginTop: 2, textAlign: 'center' },
+  locate: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: theme.primarySoft },
   locateText: { fontFamily: font.semibold, fontSize: type.caption, color: theme.primary },
   card: { ...shadow, marginBottom: 10 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: theme.border },
