@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { Button, Choice, Icon, Info, Page, Pill, SectionTitle } from '../components/Ui';
 import { Dialog, useToast } from '../components/Motion';
 import { clearRemindersAndPhotos, clearedData } from '../services/storage/clearAll';
@@ -115,6 +115,9 @@ export default function Settings() {
         {typeof document !== 'undefined' ? <Button small outline label={t('Choose a file')} icon="folder-open-outline" onPress={() => void chooseFile()} /> : null}
       </View> : null}
     </View>
+
+    <SectionTitle title={t('Help')} />
+    <Button small outline label={t('How it works')} icon="help-circle-outline" onPress={() => router.push({ pathname: '/welcome', params: { replay: '1' } })} />
 
     <SectionTitle title={t('Data')} />
     <Button small outline color={theme.danger} label={t('Clear all data')} icon="trash-outline" disabled={!hasData} onPress={() => setConfirmClear(true)} />

@@ -200,9 +200,6 @@ export default function Home() {
       <Icon name="arrow-forward" size={20} color="#fff" />
     </PressScale></FadeIn>
     {data.diagnoses.length === 0 ? <StartHint /> : null}
-    <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/welcome', params: { replay: '1' } })} hitSlop={6} style={s.guide}>
-      <Icon name="help-circle-outline" size={14} color={theme.muted} /><Text style={s.guideText}>{t('How it works')}</Text>
-    </Pressable>
     <View style={s.features}>
       {features.map((item, index) => <FadeIn key={item.path} delay={60 + index * 50} style={{ flex: 1 }}><PressScale accessibilityRole="button" accessibilityLabel={t(item.label)} scaleTo={0.95} onPress={() => router.push(item.path)} style={s.feature}>
         <View style={s.featureIcon}><Icon name={item.icon} size={22} /></View>
@@ -284,8 +281,6 @@ const s = themed(() => StyleSheet.create({
   plantCrop: { color: theme.muted, fontFamily: font.regular, fontSize: type.small, flexShrink: 1 },
   backupHint: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, marginTop: -4, marginBottom: 10, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: theme.warningSoft },
   backupHintText: { fontFamily: font.semibold, fontSize: type.small, color: theme.warning },
-  guide: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', alignSelf: 'center', gap: 4, marginTop: -4, marginBottom: 10, paddingVertical: 2 },
-  guideText: { color: theme.muted, fontFamily: font.medium, fontSize: type.small },
   progressRow: { marginBottom: 8 },
   taskCard: { backgroundColor: theme.surface, borderRadius: 16, paddingHorizontal: 12, marginBottom: 8, ...shadow },
   task: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
