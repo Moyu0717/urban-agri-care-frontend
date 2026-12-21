@@ -400,6 +400,8 @@ test('weather card: the weather right now is kept apart from the day forecast', 
   assert.equal(adaptForecast({ daily }, 'x', true).now, undefined);
   // Reminders are re-set only when the rainy or humid days change.
   assert.equal(weatherSignature(evening), weatherSignature(adaptForecast({ daily }, 'x', true)));
+});
+
 test('AI sub-headings in a list are titles, not numbered steps, and layout notes are dropped', async () => {
   const { parseGuidance } = await import('../src/components/guidanceSections');
   const md = ['**Late Blight Plan**', '*Short paragraphs, bullet-style for quick reference.*', 'Spreads in wet weather.', '## 1. Immediate Actions',
