@@ -61,8 +61,16 @@ export default function Weather() {
       </Pressable> : null}
       <View style={s.tempRow}><Text style={s.temp}>{temp}</Text><Text style={s.deg}>°</Text></View>
       <Text style={s.range}>{label}</Text>
-      <Text style={s.sky}>{day.tempMin !== undefined ? `${t('High {hi}° · Low {lo}°', { hi: Math.round(day.tempMax), lo: Math.round(day.tempMin) })} · ` : ''}{t('{h}% humid', { h: humidity })}</Text>
     </View>
+    <View style={s.stats}>{[
+      { icon: 'arrow-up-outline' as IconName, label: 'High', value: `${Math.round(day.tempMax)}°` },
+      ...(day.tempMin !== undefined ? [{ icon: 'arrow-down-outline' as IconName, label: 'Low', value: `${Math.round(day.tempMin)}°` }] : []),
+      { icon: 'water-outline' as IconName, label: 'Humidity', value: `${humidity}%` },
+    ].map((stat) => <View key={stat.label} style={s.stat}>
+      <Icon name={stat.icon} size={15} color={theme.primary} />
+      <Text style={s.statValue}>{stat.value}</Text>
+      <Text style={s.statLabel} numberOfLines={1}>{t(stat.label)}</Text>
+    </View>)}</View>
 
     <Card style={s.card}>
       {lines.map((line) => <View key={line.text} style={s.line}>
@@ -109,6 +117,10 @@ const s = themed(() => StyleSheet.create({
   place: { fontFamily: font.medium, fontSize: type.small, color: theme.muted, textAlign: 'center' },
   temp: { fontFamily: font.bold, fontSize: 52, color: theme.text, lineHeight: 62 },
   range: { fontFamily: font.semibold, fontSize: type.body, color: theme.text },
+  stats: { flexDirection: 'row', gap: 8, marginBottom: 10 },
+  stat: { flex: 1, backgroundColor: theme.surface, borderRadius: 14, paddingVertical: 10, alignItems: 'center', gap: 2, ...shadow },
+  statValue: { fontFamily: font.bold, fontSize: type.title, color: theme.text },
+  statLabel: { fontFamily: font.regular, fontSize: type.caption, color: theme.muted },
   sky: { fontFamily: font.regular, fontSize: type.small, color: theme.muted, marginTop: 2, textAlign: 'center' },
   locate: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: theme.primarySoft },
   locateText: { fontFamily: font.semibold, fontSize: type.caption, color: theme.primary },
