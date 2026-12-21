@@ -2,15 +2,16 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Card, Icon, Info, Page, type IconName } from '../components/Ui';
 import { HourRow, useForecast, weatherView } from '../components/WeatherCard';
-import type { Forecast } from '../services/weather/advice';
+import { describeCode, RAIN_SKIP_MM, type Forecast } from '../services/weather/advice';
+import type { ScheduleSlot } from '../types/models';
 import { askLocation, getForecast } from '../services/weather/forecast';
-import { todayAdvice } from '../services/weather/todayAdvice';
+import { dayTags, todayAdvice } from '../services/weather/todayAdvice';
 import { useToast } from '../components/Motion';
 import { livePlans } from '../services/storage/planUpdates';
 import { useLocalStore } from '../services/storage/LocalStore';
 import { font, shadow, theme, type, themed } from '../theme';
 import { useThemeVersion } from '../useThemeVersion';
-import { t } from '../i18n';
+import { dateLocale, t } from '../i18n';
 
 const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
@@ -41,62 +42,83 @@ export default function Weather() {
   const { day, temp, label, columns } = view;
   const place = view.forecast.approximate ? t('{place} (location off)', { place: t(view.forecast.place) }) : t(view.forecast.place);
   const now = view.forecast.now;
-  // Only what matters to plants: temperature, humidity and rain.
-  const tiles: { icon: IconName; label: string; value: string }[] = [
-    { icon: 'thermometer-outline', label: 'Temperature', value: day.tempMin !== undefined ? `${Math.round(day.tempMin)}–${Math.round(day.tempMax)}°` : `${Math.round(day.tempMax)}°` },
-    { icon: 'water-outline', label: 'Humidity', value: `${Math.round(now ? now.humidity : day.humidity)}%` },
-    { icon: 'rainy-outline', label: 'Rain today', value: `${Math.round(day.rainMm)} mm · ${Math.round(day.rainChance)}%` },
-  ];
   const lines = todayAdvice(day, now?.hours ?? [], todayTasks);
+  // Every care step by date, so each forecast day can say what its weather means for that day's steps.
+  const stepsByDate = new Map<string, { kind: ScheduleSlot['kind']; done?: boolean }[]>();
+  for (const slot of livePlans(data).flatMap((plan) => plan.schedule?.slots ?? [])) stepsByDate.set(slot.date, [...(stepsByDate.get(slot.date) ?? []), slot]);
+  const week = view.forecast.days.filter((item) => item.date >= day.date).slice(0, 7);
+  const humidity = Math.round(now ? now.humidity : day.humidity);
 
   return <Page title="Weather" back>
+    {/* Compact header (temperature left, details right) so today's tips sit near the top. */}
     <View style={s.hero}>
-      <Text style={s.place}>{place}</Text>
-      {view.forecast.approximate ? <Pressable accessibilityRole="button" disabled={locating} onPress={() => void locateMe()} style={({ pressed }) => [s.locate, (pressed || locating) && { opacity: 0.6 }]}>
+      <Text style={s.temp}>{temp}°</Text>
+      <View style={{ flex: 1 }}>
+        <Text style={s.range}>{label}</Text>
+        {day.tempMin !== undefined ? <Text style={s.sky}>{t('High {hi}° · Low {lo}°', { hi: Math.round(day.tempMax), lo: Math.round(day.tempMin) })} · {t('{h}% humid', { h: humidity })}</Text> : <Text style={s.sky}>{t('{h}% humid', { h: humidity })}</Text>}
+        <Text style={s.place} numberOfLines={1}>{place}</Text>
+      </View>
+      {view.forecast.approximate ? <Pressable accessibilityRole="button" accessibilityLabel={t('Use my location')} disabled={locating} onPress={() => void locateMe()} style={({ pressed }) => [s.locate, (pressed || locating) && { opacity: 0.6 }]}>
         <Icon name="locate-outline" size={14} color={theme.primary} /><Text style={s.locateText}>{t(locating ? 'Finding you…' : 'Use my location')}</Text>
       </Pressable> : null}
-      <Text style={s.temp}>{temp}°</Text>
-      <Text style={s.range}>{label}</Text>
     </View>
 
-    <View style={s.tiles}>{tiles.map((tile) => <View key={tile.label} style={s.tile}>
-      <Icon name={tile.icon} size={16} color={theme.primary} />
-      <Text style={s.tileValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{tile.value}</Text>
-      <Text style={s.tileLabel} numberOfLines={1}>{t(tile.label)}</Text>
-    </View>)}</View>
-
     <Card style={s.card}>
-      <View style={s.row}><Icon name="leaf-outline" size={16} color={theme.primary} /><Text style={s.summary}>{t('Today for your plants')}</Text></View>
       {lines.map((line) => <View key={line.text} style={s.line}>
         <Icon name={line.icon} size={16} color={line.warn ? theme.danger : theme.primary} />
         <Text style={s.lineText}>{line.text}</Text>
       </View>)}
+      <View style={s.divider} />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.hours}><HourRow columns={columns} showRain /></ScrollView>
     </Card>
 
     <Card style={s.card}>
-      <View style={s.row}><Icon name="time-outline" size={16} color={theme.muted} /><Text style={s.summary}>{t('Next hours')}</Text></View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.hours}><HourRow columns={columns} showRain /></ScrollView>
+      <View style={s.row}><Icon name="calendar-outline" size={16} color={theme.muted} /><Text style={s.summary}>{t('Next days')}</Text></View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.days}>{week.map((item) => {
+        const sky = describeCode(item.code, item.rainMm >= RAIN_SKIP_MM ? item.rainMm : 0);
+        const date = new Date(`${item.date}T00:00:00`);
+        const tags = dayTags(item, stepsByDate.get(item.date) ?? []);
+        return <View key={item.date} style={s.dayCol}>
+          <Text style={s.dayName}>{item.date === day.date ? t('Today') : date.toLocaleDateString(dateLocale(), { weekday: 'short' })}</Text>
+          <Text style={s.dayDate}>{date.toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' })}</Text>
+          <View style={s.dayTags}>{tags.map((tag) => <Text key={tag.text} style={[s.tag, tag.warn && s.tagWarn]} numberOfLines={2}>{t(tag.text)}</Text>)}</View>
+          <Icon name={skyIcons[sky.icon]} size={22} color={theme.primary} />
+          <Text style={s.dayRain}>{item.rainChance >= 30 ? `${Math.round(item.rainChance)}%` : ' '}</Text>
+          <Text style={s.dayHi}>{Math.round(item.tempMax)}°</Text>
+          {item.tempMin !== undefined ? <Text style={s.dayLo}>{Math.round(item.tempMin)}°</Text> : null}
+        </View>;
+      })}</ScrollView>
     </Card>
     <Text style={s.source}>Open-Meteo</Text>
   </Page>;
 }
 
+const skyIcons: Record<ReturnType<typeof describeCode>['icon'], IconName> = { rainy: 'rainy-outline', sunny: 'sunny-outline', cloudy: 'cloudy-outline', thunder: 'thunderstorm-outline' };
+
 const s = themed(() => StyleSheet.create({
-  hero: { alignItems: 'center', paddingVertical: 12 },
-  place: { fontFamily: font.medium, fontSize: type.small, color: theme.muted },
-  temp: { fontFamily: font.bold, fontSize: 64, color: theme.text, lineHeight: 76 },
-  range: { fontFamily: font.medium, fontSize: type.body, color: theme.text },
+  hero: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 10 },
+  place: { fontFamily: font.regular, fontSize: type.caption, color: theme.muted, marginTop: 2 },
+  temp: { fontFamily: font.bold, fontSize: 52, color: theme.text, lineHeight: 62 },
+  range: { fontFamily: font.semibold, fontSize: type.body, color: theme.text },
+  sky: { fontFamily: font.regular, fontSize: type.small, color: theme.muted, marginTop: 2 },
+  locate: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: theme.primarySoft },
+  locateText: { fontFamily: font.semibold, fontSize: type.caption, color: theme.primary },
   card: { ...shadow, marginBottom: 10 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: theme.border },
   summary: { flex: 1, fontFamily: font.semibold, fontSize: type.small, color: theme.text },
-  hours: { paddingTop: 10, gap: 2 },
-  locate: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: theme.primarySoft },
-  locateText: { fontFamily: font.semibold, fontSize: type.caption, color: theme.primary },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
-  tile: { width: '31.5%', flexGrow: 1, backgroundColor: theme.surface, borderRadius: 14, paddingVertical: 10, alignItems: 'center', gap: 2, ...shadow },
-  tileValue: { fontFamily: font.semibold, fontSize: type.body, color: theme.text },
-  tileLabel: { fontFamily: font.regular, fontSize: type.caption, color: theme.muted },
-  line: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingTop: 8 },
+  line: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingVertical: 3 },
   lineText: { flex: 1, fontFamily: font.regular, fontSize: type.small, color: theme.text, lineHeight: 19 },
+  divider: { height: 1, backgroundColor: theme.border, marginTop: 8 },
+  hours: { paddingTop: 10, gap: 2 },
+  days: { paddingTop: 10, gap: 4 },
+  dayCol: { width: 66, alignItems: 'center', gap: 3 },
+  dayName: { fontFamily: font.semibold, fontSize: type.small, color: theme.text },
+  dayDate: { fontFamily: font.regular, fontSize: type.caption, color: theme.muted },
+  dayRain: { fontFamily: font.medium, fontSize: type.caption, color: theme.primary },
+  dayHi: { fontFamily: font.semibold, fontSize: type.small, color: theme.text },
+  dayLo: { fontFamily: font.regular, fontSize: type.caption, color: theme.muted },
+  dayTags: { minHeight: 34, justifyContent: 'center', alignItems: 'center', gap: 3 },
+  tag: { fontFamily: font.semibold, fontSize: 10, color: theme.primary, backgroundColor: theme.primarySoft, borderRadius: 999, paddingHorizontal: 6, paddingVertical: 2, overflow: 'hidden', textAlign: 'center' },
+  tagWarn: { color: theme.danger, backgroundColor: theme.dangerSoft },
   source: { textAlign: 'center', fontFamily: font.regular, fontSize: type.caption, color: theme.muted, marginTop: 4 },
 }));

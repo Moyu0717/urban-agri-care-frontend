@@ -437,3 +437,11 @@ test("weather advice follows today's care steps", async () => {
   assert.match(hot[0], /Water Test Chilli before 10:00, not 17:00: up to 34°C/);
   assert.match(todayAdvice({ ...wet, rainMm: 0, rainChance: 10, humidity: 60 }, [], []).map((line) => line.text)[0], /Normal day/);
 });
+
+test('forecast day tags follow that day\'s care steps', async () => {
+  const { dayTags } = await import('../src/services/weather/todayAdvice');
+  const wet = { date: '2026-12-23', rainMm: 12, rainChance: 90, humidity: 90, tempMax: 29, code: 63 };
+  assert.deepEqual(dayTags(wet, [{ kind: 'water' }, { kind: 'treat' }]).map((tag) => tag.text), ['No watering', 'Treat when dry']);
+  assert.deepEqual(dayTags(wet, []).map((tag) => tag.text), ['Check spots']);
+  assert.deepEqual(dayTags({ ...wet, rainMm: 0, rainChance: 0, humidity: 50 }, [{ kind: 'water', done: true }]), []);
+});

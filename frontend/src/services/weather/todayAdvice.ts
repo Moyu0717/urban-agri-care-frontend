@@ -47,3 +47,19 @@ export function todayAdvice(day: WeatherDay, hours: WeatherHour[], tasks: TodayT
     : { icon: 'leaf-outline', text: t('Normal day: no extra care needed.') });
   return lines.slice(0, 4);
 }
+
+/**
+ * One or two words per forecast day for the day columns, from that day's weather and its planned care steps
+ * (the same rules as the reminders: rain skips watering, humid days mean checking for spots).
+ */
+export function dayTags(day: WeatherDay, steps: Pick<TodayTask, 'kind' | 'done'>[]): { text: string; warn?: boolean }[] {
+  const open = steps.filter((step) => !step.done);
+  const tags: { text: string; warn?: boolean }[] = [];
+  const water = open.some((step) => step.kind === 'water');
+  const treat = open.some((step) => step.kind === 'treat');
+  if (water && rainyDay(day)) tags.push({ text: 'No watering' });
+  else if (water && day.tempMax >= HOT) tags.push({ text: 'Water early', warn: true });
+  if (treat && (rainyDay(day) || day.rainChance >= 60)) tags.push({ text: 'Treat when dry', warn: true });
+  if (fungusRisk(day)) tags.push({ text: 'Check spots', warn: true });
+  return tags.slice(0, 2);
+}
