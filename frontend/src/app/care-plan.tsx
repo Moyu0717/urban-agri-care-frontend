@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Banner, Button, Card, Icon, LeafArt, Page, Progress, RoundButton, ui, Notice, goHome } from '../components/Ui';
 import GuidanceMarkdown from '../components/GuidanceMarkdown';
+import ReminderStatus from '../components/ReminderStatus';
 import { confirmReminders, syncSlotReminders } from '../services/reminders/local';
 import { useLocalStore } from '../services/storage/LocalStore';
 import { Dialog, PopIn, useToast } from '../components/Motion';
@@ -90,6 +91,7 @@ export default function CarePlanScreen() {
 
       <Card tone="soft">
         {days.length ? <View style={{ marginBottom: 8 }}><StreakRow days={days} streak={streak} right={<Pressable accessibilityRole="switch" accessibilityLabel="Reminders" accessibilityState={{ checked: !!plan.schedule?.remind }} onPress={() => void toggleRemind()} hitSlop={8} style={[s.bell, plan.schedule?.remind && s.bellOn]}><Icon name={plan.schedule?.remind ? 'notifications' : 'notifications-off-outline'} size={16} color={plan.schedule?.remind ? '#fff' : theme.muted} /></Pressable>} /></View> : null}
+        <ReminderStatus ids={plan.schedule?.notificationIds} on={!!plan.schedule?.remind} />
         {upcoming.map((slot) => { const canTick = slot.date === todayIso; return <Pressable key={slot.id} disabled={!canTick} accessibilityRole={canTick ? 'checkbox' : undefined} accessibilityState={canTick ? { checked: !!slot.done } : undefined} onPress={() => void toggleSlot(slot.id)} style={s.upRow}>
           {canTick ? <PopIn key={slot.done ? 'on' : 'off'}><View style={[s.check, slot.done && s.checkOn]}>{slot.done ? <Icon name="checkmark" size={16} color="#fff" /> : null}</View></PopIn> : null}
           <Text style={s.upTime}>{canTick ? formatTime(slot.time) : `${new Date(`${slot.date}T00:00:00`).toLocaleDateString(LOCALE, { weekday: 'short' })} ${formatTime(slot.time)}`}</Text>

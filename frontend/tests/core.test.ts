@@ -331,9 +331,10 @@ test('weather: rain skips watering, humid days warn about fungus', async () => {
   assert.match(adviceFor(forecast.days[0], ['Tomato 1']).text, /skip watering.*fungus.*Tomato 1/);
   assert.match(adviceFor(forecast.days[1], []).text, /Hot day/);
   assert.match(adviceFor(forecast.days[2], ['A', 'B']).text, /fungus risk\. Check A and B/);
-  // Reminders: no watering on the 17th (rain), fungus warnings on the 17th and 19th.
+  // Reminders: watering on the 17th (rain) only if the soil is dry, fungus warnings on the 17th and 19th.
   const plan = reminderPlan([water('2026-12-17'), water('2026-12-18'), water('2026-12-19')], forecast, 'Tomato 1', new Date(2026, 11, 16).getTime());
-  assert.deepEqual(plan.map((item) => item.body.startsWith('Humid') ? `warn ${item.date.getDate()}` : `water ${item.date.getDate()}`), ['warn 17', 'water 18', 'warn 19', 'water 19']);
+  assert.deepEqual(plan.map((item) => item.body.startsWith('Humid') ? `warn ${item.date.getDate()}` : item.body.startsWith('Rain') ? `if dry ${item.date.getDate()}` : `water ${item.date.getDate()}`), ['warn 17', 'if dry 17', 'water 18', 'warn 19', 'water 19']);
+  assert.match(plan[1].body, /Water at the base\. Only if the soil is still dry/);
   // Without a forecast the reminders are as before.
   assert.equal(reminderPlan([water('2026-12-17')], null, 'X', 0).length, 1);
   assert.throws(() => adaptForecast({}, '', true));

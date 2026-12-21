@@ -13,6 +13,7 @@ import { isKeySlot } from '../services/routine/streak';
 import { FLAME } from '../components/Streak';
 import { plural } from '../utils/dates';
 import TimePicker from '../components/TimePicker';
+import ReminderStatus from '../components/ReminderStatus';
 import { useThemeVersion } from '../useThemeVersion';
 
 const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -86,12 +87,13 @@ export default function RoutinePlanner() {
     if (!plan) return;
     const kept = list.filter((slot) => slot.task.trim()).map((slot) => ({ ...slot, task: slot.task.trim() }));
     let ids: string[] = []; let remindOn = remind; let blocked = false;
-    try { ids = await syncSlotReminders(plant?.name ?? 'Your plant', kept, remind, plan.schedule?.notificationIds); } catch { remindOn = false; blocked = remind; }
+    try { ids = await syncSlotReminders(plant?.name ?? 'Your plant', kept, remind, plan.schedule?.notificationIds); } catch (cause) { remindOn = false; blocked = remind; console.warn('[reminders] not set:', cause); }
     try {
       await update((old) => ({ ...old, routine: next, plans: old.plans.map((item) => item.id === plan.id ? { ...item, schedule: { createdAt: new Date().toISOString(), source: PLANNER_SOURCE, slots: kept, remind: remindOn, notificationIds: ids } } : item) }));
       setPreview(false); setAdding(false);
       if (remindOn && !plan.schedule?.remind) void confirmReminders(plant?.name ?? 'Your plant', ids.length);
-      toast(blocked ? 'Schedule saved · notifications blocked' : remindOn ? 'Schedule saved · reminders on' : 'Schedule saved', blocked ? 'notifications-off' : remindOn ? 'notifications' : 'checkmark-circle');
+      const count = remindOn ? (ids.length ? `${ids.length} ${ids.length === 1 ? 'reminder' : 'reminders'} set` : 'no upcoming step to remind') : '';
+      toast(blocked ? 'Schedule saved · notifications blocked' : remindOn ? `Schedule saved · ${count}` : 'Schedule saved', blocked ? 'notifications-off' : remindOn ? 'notifications' : 'checkmark-circle');
       goHome();
     } catch { setMessage('Schedule was not saved.'); }
   };
@@ -142,6 +144,8 @@ const presetIcon: Record<string, IconName> = { Office: 'briefcase-outline', Earl
         <Text style={s.remindText}>Remind me</Text>
         <Switch value={remind} onValueChange={setRemind} trackColor={{ true: theme.primary, false: theme.border }} thumbColor={theme.surface} />
       </Pressable>
+      {remind ? <Text style={s.remindHint}>Changed a time? Tap Save at the bottom so the reminders move too.</Text> : null}
+      <ReminderStatus ids={plan?.schedule?.notificationIds} on={!!plan?.schedule?.remind} />
       {byDay.map((group) => {
         const date = new Date(`${group.date}T00:00:00`);
         const work = routine.workDays.includes(date.getDay());
@@ -210,6 +214,7 @@ const s = themed(() => StyleSheet.create({
   kindChip: { width: 42, height: 42, borderRadius: 12, borderWidth: 1, borderColor: theme.border, alignItems: 'center', justifyContent: 'center', backgroundColor: theme.surface },
   addActions: { flexDirection: 'row', gap: 8 },
   remindRow: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: theme.primarySoft, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6, marginBottom: 10 },
+  remindHint: { fontFamily: font.regular, fontSize: type.small, lineHeight: lineHeight(type.small), color: theme.muted, marginBottom: 6 },
   remindText: { flex: 1, fontFamily: font.medium, fontSize: type.body, color: theme.text },
   slotWrap: { borderTopWidth: 1, borderTopColor: theme.border },
   editor: { paddingBottom: 8, gap: 8 },

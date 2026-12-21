@@ -128,16 +128,25 @@ export async function cancelCheckIn(id?: string) {
   if (id) await notifications()?.cancelScheduledNotificationAsync(id);
 }
 
+/** Reminder syncs run one at a time, so two screens re-setting the same plan never leave duplicate or orphaned reminders. */
+let queue: Promise<unknown> = Promise.resolve();
+
 /**
  * Replace a schedule's reminders: cancels the old ones, then (when `on`) schedules one
  * notification per future, unfinished step.
  */
-export async function syncSlotReminders(
+export function syncSlotReminders(
   plantName: string,
   slots: ScheduleSlot[],
   on: boolean,
   oldIds: string[] = [],
 ): Promise<string[]> {
+  const run = queue.then(() => syncNow(plantName, slots, on, oldIds));
+  queue = run.catch(() => undefined);
+  return run;
+}
+
+async function syncNow(plantName: string, slots: ScheduleSlot[], on: boolean, oldIds: string[]): Promise<string[]> {
   const Notifications = Platform.OS === 'web' ? null : notifications();
   if (!Notifications) return [];
   await Promise.all(
@@ -146,28 +155,40 @@ export async function syncSlotReminders(
   if (!on || Platform.OS === 'web') return [];
 
   await ensurePermission(Notifications);
-  // Weather-aware: no watering reminder on a rainy day, and a fungus warning on humid days (last saved forecast).
+  // Weather-aware: a rainy day turns watering into "only if the soil is dry", and humid days get a fungus warning.
   // A step set for the current minute (for example edited to "now") still fires, a few seconds from now.
   const now = Date.now();
   const due = reminderPlan(slots, await cachedForecast(), plantName, now - 60_000)
-    .map((item) => (item.date.getTime() <= now + 2000 ? { ...item, date: new Date(now + 5000) } : item));
+    .map((item) => (item.date.getTime() <= now + 5000 ? { ...item, date: new Date(now + 6000) } : item));
 
-  return Promise.all(
-    due.map(({ body, date }) =>
-      Notifications.scheduleNotificationAsync({
-        content: {
-          title: plantName,
-          body,
-          sound: true,
-        },
-        trigger: {
-          type: Notifications.SchedulableTriggerInputTypes.DATE,
-          date,
-          ...channel(),
-        },
-      }),
-    ),
-  );
+  const ids: string[] = [];
+  for (const { body, date } of due) {
+    // One bad step must not cost the others their reminders.
+    const id = await Notifications.scheduleNotificationAsync({
+      content: { title: plantName, body, sound: true, data: { at: date.getTime(), plant: plantName } },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date, ...channel() },
+    }).catch((error) => { console.warn('[reminders] could not schedule a step:', error); return null; });
+    if (id) ids.push(id);
+  }
+  if (due.length && !ids.length) throw new Error('Reminders could not be set on this phone.');
+  return ids;
+}
+
+export type ScheduledReminder = { id: string; body: string; at: number | null };
+
+/** The reminders this phone will really show (from the system, not from the app's own records), soonest first. */
+export async function listScheduledReminders(ids?: string[]): Promise<ScheduledReminder[]> {
+  const Notifications = Platform.OS === 'web' ? null : notifications();
+  if (!Notifications) return [];
+  const all = await Notifications.getAllScheduledNotificationsAsync().catch(() => []);
+  const wanted = ids ? new Set(ids) : null;
+  return all
+    .filter((item) => !wanted || wanted.has(item.identifier))
+    .map((item) => {
+      const at = Number((item.content.data as { at?: unknown } | undefined)?.at);
+      return { id: item.identifier, body: item.content.body ?? '', at: Number.isFinite(at) ? at : null };
+    })
+    .sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity));
 }
 
 /** A notification a few seconds after reminders are switched on, so the user sees right away that they arrive. */
