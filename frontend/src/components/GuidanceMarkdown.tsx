@@ -1,4 +1,5 @@
 import { Linking, StyleSheet, Text, View } from 'react-native';
+import { t } from '../i18n';
 import Markdown from 'react-native-markdown-display';
 import { Icon, type IconName } from './Ui';
 import { parseGuidance, sectionIcon, type GuidanceTable } from './guidanceSections';
@@ -50,7 +51,7 @@ export default function GuidanceMarkdown({ markdown }: { markdown: string }) {
       <View style={styles.head}>
         <View style={styles.headIcon}><Icon name={sectionIcon(section.title) as IconName} size={17} color="#fff" /></View>
         <Text style={styles.headTitle} numberOfLines={3}>{section.title}</Text>
-        {stepCount ? <Text style={styles.count}>{stepCount} {stepCount === 1 ? 'step' : 'steps'}</Text> : null}
+        {stepCount ? <Text style={styles.count}>{t(stepCount === 1 ? '{n} step' : '{n} steps', { n: stepCount })}</Text> : null}
       </View>
       {section.steps.map((step, i) => step.sub
         ? <Text key={i} style={[styles.subHead, i > 0 && styles.stepDivider]}>{step.text}</Text>

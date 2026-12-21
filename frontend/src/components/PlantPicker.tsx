@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { t } from '../i18n';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { FadeIn } from './Motion';
 import { Icon } from './Ui';
@@ -20,7 +21,7 @@ export default function PlantPicker({ plants, name, selectedId, error, onChange 
   return <View style={s.wrap}>
     <View style={[s.field, open && s.fieldOpen, error ? { borderColor: red, borderWidth: 1.5 } : null]}>
       <Icon name={selected ? 'leaf' : 'leaf-outline'} size={18} color={error ? red : theme.sage} />
-      <TextInput style={s.input} placeholder="Plant name" placeholderTextColor={theme.muted} value={name}
+      <TextInput style={s.input} placeholder={t('Plant name')} placeholderTextColor={theme.muted} value={name}
         onFocus={() => setOpen(true)} onChangeText={(value) => { onChange(value, ''); setOpen(true); }} accessibilityLabel="Plant name" />
       <Pressable accessibilityRole="button" accessibilityLabel={open ? 'Hide plants' : 'Show plants'} onPress={() => setOpen((v) => !v)} hitSlop={10} style={s.arrow}>
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size={18} color={theme.text} />
@@ -29,7 +30,7 @@ export default function PlantPicker({ plants, name, selectedId, error, onChange 
     {error ? <View style={s.errorRow}><Icon name="alert-circle" size={14} color={red} /><Text style={[s.error, { color: red }]}>{error}</Text></View> : null}
     {open ? <FadeIn distance={-6} style={s.list}>
       {matches.map((plant) => <Pressable key={plant.id} accessibilityRole="button" onPress={() => choose(plant.name, plant.id)} style={({ pressed }) => [s.item, pressed && { backgroundColor: theme.surfaceAlt }]}>
-        <Text style={s.itemName} numberOfLines={1}>{plant.name}</Text><Text style={s.itemCrop}>{plant.crop}</Text>
+        <Text style={s.itemName} numberOfLines={1}>{plant.name}</Text><Text style={s.itemCrop}>{t(plant.crop)}</Text>
         {plant.id === selectedId ? <Icon name="checkmark" size={18} color={theme.primary} /> : null}
       </Pressable>)}
       {q && !exact && !selected ? <Pressable accessibilityRole="button" onPress={() => choose(name.trim(), '')} style={({ pressed }) => [s.item, s.addItem, pressed && { backgroundColor: theme.surfaceAlt }]}>

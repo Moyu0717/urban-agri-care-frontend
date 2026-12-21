@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { dateLocale, lang, t } from '../i18n';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { Banner, Button, Card, Choice, Icon, Page, ui, type IconName, Notice } from '../components/Ui';
@@ -11,11 +12,11 @@ import type { Routine, ScheduleSlot } from '../types/models';
 import { font, isDark, theme, type, lineHeight, themed } from '../theme';
 import { isKeySlot } from '../services/routine/streak';
 import { FLAME } from '../components/Streak';
-import { plural } from '../utils/dates';
 import TimePicker from '../components/TimePicker';
 import { useThemeVersion } from '../useThemeVersion';
 
-const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+// Short weekday names (Sun first, like Date.getDay()), in the app's language; 4 Jan 2026 is a Sunday.
+const dayNames = new Proxy([] as string[], { get: (_, key) => typeof key === 'string' && /^\d$/.test(key) ? new Date(2026, 0, 4 + Number(key)).toLocaleDateString(dateLocale(), { weekday: 'short' }) : undefined });
 const isoOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const shiftIso = (iso: string, days: number) => { const d = new Date(`${iso}T00:00:00`); d.setDate(d.getDate() + days); return isoOf(d); };
 const dayLabel = (iso: string) => { const d = new Date(`${iso}T00:00:00`); return `${dayNames[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}`; };
@@ -33,7 +34,7 @@ const kindIcon: Record<ScheduleSlot['kind'], IconName> = { water: 'water-outline
 function TimeRow({ icon, label, value, onChange }: { icon: IconName; label: string; value: number; onChange: (v: number) => void }) {
   return <View style={s.timeRow}>
     <View style={s.timeIcon}><Icon name={icon} size={18} /></View>
-    <Text style={s.timeLabel}>{label}</Text>
+    <Text style={s.timeLabel}>{t(label)}</Text>
     <TimePicker label={label} value={value} onChange={onChange} />
   </View>;
 }
@@ -115,13 +116,13 @@ export default function RoutinePlanner() {
   }, [slots]);
 
 const presetIcon: Record<string, IconName> = { Office: 'briefcase-outline', Early: 'alarm-outline', Student: 'school-outline', Home: 'home-outline' };
-  const presetSummary = selectedPreset && !presetChanged ? presetInfo[selectedPreset.label] ?? '' : 'Custom times: steps go in your free time around them.';
+  const presetSummary = t(selectedPreset && !presetChanged ? presetInfo[selectedPreset.label] ?? '' : 'Custom times: steps go in your free time around them.');
   const outDays = weekOrder.filter((day) => routine.workDays.includes(day)).map((day) => dayNames[day]).join(', ');
 
   if (!plan) return <Page title="Recovery Schedule" back><Banner tone="error" text="Care Plan not found. Open this from a Care Plan." /><Button label="Home" icon="home-outline" onPress={goHome} /></Page>;
   return <Page title={plant?.name ?? 'Schedule'} back>
-    <View style={[ui.rowWrap, { flexWrap: 'nowrap', gap: 6 }]}>{presets.map((preset) => <Choice fill key={preset.label} label={preset.label} active={preset.label === presetLabel} icon={presetIcon[preset.label] ?? 'person-outline'} onPress={() => pickPreset(preset)} />)}</View>
-    <Text style={s.hint}>{presetSummary} {outDays ? `Out ${formatTime(routine.leave)} to ${formatTime(routine.back)} on ${outDays}, sleep ${formatTime(routine.sleep)}.` : `Sleep ${formatTime(routine.sleep)}.`}</Text>
+    <View style={[ui.rowWrap, { flexWrap: 'nowrap', gap: 6 }]}>{presets.map((preset) => <Choice fill key={preset.label} label={lang === 'ms' && preset.label === 'Home' ? 'Di rumah' : preset.label} active={preset.label === presetLabel} icon={presetIcon[preset.label] ?? 'person-outline'} onPress={() => pickPreset(preset)} />)}</View>
+    <Text style={s.hint}>{presetSummary} {outDays ? t('Out {leave} to {back} on {days}, sleep {sleep}.', { leave: formatTime(routine.leave), back: formatTime(routine.back), days: outDays, sleep: formatTime(routine.sleep) }) : t('Sleep {sleep}.', { sleep: formatTime(routine.sleep) })}</Text>
     <Card>
       <TimeRow icon="sunny-outline" label="Wake" value={routine.wake} onChange={(wake) => set({ wake })} />
       {/* No days out (Home): Leave and Back mean nothing, so they are hidden until a day out is picked below. */}
@@ -132,20 +133,20 @@ const presetIcon: Record<string, IconName> = { Office: 'briefcase-outline', Earl
       <TimeRow icon="moon-outline" label="Sleep" value={routine.sleep} onChange={(sleep) => set({ sleep })} />
       <View style={s.days}><View style={s.daysIcon}><Icon name="briefcase-outline" size={16} color={theme.muted} /></View>{weekOrder.map((day) => { const on = routine.workDays.includes(day); return <Pressable key={day} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => toggleDay(day)} style={[s.day, on && s.dayOn]}><Text style={[s.dayText, on && { color: '#fff' }]}>{dayNames[day].slice(0, 2)}</Text></Pressable>; })}</View>
     </Card>
-    {presetChanged ? <Button small outline label={`Save times to ${selectedPreset!.label}`} icon="bookmark-outline" onPress={() => void savePreset()} /> : null}
+    {presetChanged ? <Button small outline label={t('Save times to {name}', { name: t(selectedPreset!.label) })} icon="bookmark-outline" onPress={() => void savePreset()} /> : null}
     {slots ? <View style={s.actions}>
       <View style={{ flex: 1 }}><Button label="View" icon="calendar-outline" outline onPress={() => { setAdding(false); setPreview(true); }} /></View>
       <View style={{ flex: 1 }}><Button label="Regenerate" icon="sparkles-outline" onPress={() => void generate()} /></View>
     </View> : <Button label="Generate" icon="sparkles-outline" onPress={() => void generate()} />}
     <Text style={s.hint}>{slots
-      ? `${plural(slots.length, 'step')} saved this week. View lets you edit them. Regenerate saves a new week from the times above and takes you Home.`
-      : 'Generate fits your care steps into your free time for the next 7 days, saves them and takes you Home, where today\'s steps show.'}</Text>
+      ? t(slots.length === 1 ? '{n} step saved this week. View lets you edit them. Regenerate saves a new week from the times above and takes you Home.' : '{n} steps saved this week. View lets you edit them. Regenerate saves a new week from the times above and takes you Home.', { n: slots.length })
+      : t('Generate fits your care steps into your free time for the next 7 days, saves them and takes you Home, where today\'s steps show.')}</Text>
     <Notice message={message} onClear={() => setMessage('')} />
 
     <Sheet visible={preview && !!slots && !adding} onClose={() => setPreview(false)} title="Next steps">
       <Pressable accessibilityRole="switch" accessibilityState={{ checked: remind }} onPress={() => setRemind((v) => !v)} style={s.remindRow}>
         <Icon name={remind ? 'notifications' : 'notifications-off-outline'} size={18} color={remind ? theme.primary : theme.muted} />
-        <Text style={s.remindText}>Remind me</Text>
+        <Text style={s.remindText}>{t('Remind me')}</Text>
         <Switch value={remind} onValueChange={setRemind} trackColor={{ true: theme.primary, false: theme.border }} thumbColor={theme.surface} />
       </Pressable>
       {byDay.map((group) => {
@@ -157,16 +158,16 @@ const presetIcon: Record<string, IconName> = { Office: 'briefcase-outline', Earl
             <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${slot.task || 'step'}`} onPress={() => setOpenId(open ? '' : slot.id)} style={s.slot}>
               <View style={s.slotTime}><Text style={s.slotTimeText}>{formatTime(slot.time)}</Text></View>
               <View style={s.slotIcon}><Icon name={kindIcon[slot.kind]} size={15} /></View>
-              <Text style={[s.slotTask, { flex: 1 }, !slot.task && { color: theme.muted }]} numberOfLines={open ? undefined : 1}>{slot.task || 'New step'}</Text>
+              <Text style={[s.slotTask, { flex: 1 }, !slot.task && { color: theme.muted }]} numberOfLines={open ? undefined : 1}>{slot.task || t('New step')}</Text>
               {isKeySlot(slot) ? <Icon name="star" size={14} color={FLAME} /> : null}
               <Icon name={open ? 'chevron-up' : 'create-outline'} size={15} color={theme.muted} />
             </Pressable>
             {open ? <View style={s.editor}>
-              <TextInput value={slot.task} onChangeText={(task) => patchSlot(slot.id, { task })} placeholder="Step" placeholderTextColor={theme.muted} style={s.editInput} multiline autoFocus={!slot.task} />
+              <TextInput value={slot.task} onChangeText={(task) => patchSlot(slot.id, { task })} placeholder={t('Step')} placeholderTextColor={theme.muted} style={s.editInput} multiline autoFocus={!slot.task} />
               <View style={s.editRow}>
                 <Stepper icon="calendar-outline" value={dayLabel(slot.date)} onMinus={slot.date > todayIso ? () => patchSlot(slot.id, { date: shiftIso(slot.date, -1) }) : undefined} onPlus={() => patchSlot(slot.id, { date: shiftIso(slot.date, 1) })} />
                 <TimePicker label="Step time" value={slot.time} onChange={(time) => patchSlot(slot.id, { time })} />
-                <Pressable accessibilityRole="switch" accessibilityLabel="Key step" accessibilityState={{ checked: isKeySlot(slot) }} onPress={() => patchSlot(slot.id, { important: !isKeySlot(slot) })} hitSlop={6} style={[s.keyBtn, isKeySlot(slot) && s.keyBtnOn]}><Icon name={isKeySlot(slot) ? 'star' : 'star-outline'} size={15} color={FLAME} /><Text style={s.keyText}>Key</Text></Pressable>
+                <Pressable accessibilityRole="switch" accessibilityLabel="Key step" accessibilityState={{ checked: isKeySlot(slot) }} onPress={() => patchSlot(slot.id, { important: !isKeySlot(slot) })} hitSlop={6} style={[s.keyBtn, isKeySlot(slot) && s.keyBtnOn]}><Icon name={isKeySlot(slot) ? 'star' : 'star-outline'} size={15} color={FLAME} /><Text style={s.keyText}>{t('Key')}</Text></Pressable>
                 <Pressable accessibilityRole="button" accessibilityLabel="Delete step" onPress={() => removeSlot(slot.id)} hitSlop={6} style={s.trash}><Icon name="trash-outline" size={16} color={theme.danger} /></Pressable>
               </View>
             </View> : null}
@@ -177,15 +178,15 @@ const presetIcon: Record<string, IconName> = { Office: 'briefcase-outline', Earl
       <Button label="Save" icon="checkmark" onPress={() => void save()} />
     </Sheet>
     <Sheet visible={adding} onClose={() => setAdding(false)} title="New step">
-      <Text style={s.fieldLabel}>Day</Text>
+      <Text style={s.fieldLabel}>{t('Day')}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.dayPick}>{nextDays.map((iso) => { const d = new Date(`${iso}T00:00:00`); const on = draft.date === iso; return <Pressable key={iso} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={dayLabel(iso)} onPress={() => setDraft((v) => ({ ...v, date: iso }))} style={[s.dayChip, on && s.dayChipOn]}>
         <Text style={[s.dayChipTop, on && { color: '#fff' }]}>{dayNames[d.getDay()]}</Text><Text style={[s.dayChipNum, on && { color: '#fff' }]}>{d.getDate()}</Text>
       </Pressable>; })}</ScrollView>
-      <Text style={s.fieldLabel}>Time</Text>
+      <Text style={s.fieldLabel}>{t('Time')}</Text>
       <View style={s.timePick}><TimePicker label="Time" value={draft.time} onChange={(time) => setDraft((v) => ({ ...v, time }))} textStyle={s.bigTime} /></View>
-      <Text style={s.fieldLabel}>Type</Text>
+      <Text style={s.fieldLabel}>{t('Type')}</Text>
       <View style={s.kindRow}>{(Object.keys(kindIcon) as ScheduleSlot['kind'][]).map((kind) => { const on = draft.kind === kind; return <Pressable key={kind} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={kind} onPress={() => setDraft((v) => ({ ...v, kind }))} style={[s.kindChip, on && s.dayChipOn]}><Icon name={kindIcon[kind]} size={18} color={on ? '#fff' : theme.primary} /></Pressable>; })}</View>
-      <TextInput value={draft.task} onChangeText={(task) => setDraft((v) => ({ ...v, task }))} placeholder="What to do" placeholderTextColor={theme.muted} style={[s.editInput, { marginTop: 4, marginBottom: 6 }]} accessibilityLabel="What to do" />
+      <TextInput value={draft.task} onChangeText={(task) => setDraft((v) => ({ ...v, task }))} placeholder={t('What to do')} placeholderTextColor={theme.muted} style={[s.editInput, { marginTop: 4, marginBottom: 6 }]} accessibilityLabel="What to do" />
       <View style={s.addActions}><View style={{ flex: 1 }}><Button outline label="Back" onPress={() => setAdding(false)} /></View><View style={{ flex: 1 }}><Button label="Add" icon="add" disabled={!draft.task.trim()} onPress={confirmAdd} /></View></View>
     </Sheet>
   </Page>;

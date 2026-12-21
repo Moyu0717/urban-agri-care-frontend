@@ -21,8 +21,8 @@ export default function SavedPlants() {
   const list = data.plants.filter((plant) => crop === 'All' || plant.crop === crop);
   return <Page title="My Plants" tab="journal">
     {data.plants.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filters}>
-      <Chip icon="apps-outline" label={`All (${data.plants.length})`} active={crop === 'All'} onPress={() => setCrop('All')} />
-      {crops.map((item) => <Chip key={item} icon={cropIcon(item)} label={`${item} (${data.plants.filter((plant) => plant.crop === item).length})`} active={crop === item} onPress={() => setCrop(item)} />)}
+      <Chip icon="apps-outline" label={`${t('All')} (${data.plants.length})`} active={crop === 'All'} onPress={() => setCrop('All')} />
+      {crops.map((item) => <Chip key={item} icon={cropIcon(item)} label={`${t(item)} (${data.plants.filter((plant) => plant.crop === item).length})`} active={crop === item} onPress={() => setCrop(item)} />)}
     </ScrollView> : null}
     {list.length ? <View style={s.grid}>{list.map((plant) => {
       const photo = data.journal.filter((entry) => entry.plantId === plant.id && entry.photoUri).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.photoUri

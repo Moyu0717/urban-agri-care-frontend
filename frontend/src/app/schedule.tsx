@@ -73,7 +73,7 @@
 //           {item.note ? <Text style={s.note}>{item.note}</Text> : null}
 //         </View>
 //       </Pressable>)}
-//     </View>) : <View style={s.empty}><Icon name="calendar-clear-outline" size={26} color={theme.sage} /><Text style={s.emptyText}>Nothing planned.</Text></View>}
+//     </View>) : <View style={s.empty}><Icon name="calendar-clear-outline" size={26} color={theme.sage} /><Text style={s.emptyText}>{t('Nothing planned.')}</Text></View>}
 //     {data.plans.length ? null : <Button label="Scan a Leaf to Start" icon="scan-outline" onPress={() => router.push('/scan')} />}
 //   </Page>;
 // }
@@ -235,7 +235,7 @@ export default function Schedule() {
           {item.note ? <Text style={s.note}>{item.note}</Text> : null}
         </View>
       </Pressable>)}
-    </View>) : <View style={s.empty}><Icon name="calendar-clear-outline" size={26} color={theme.sage} /><Text style={s.emptyText}>Nothing planned.</Text></View>}
+    </View>) : <View style={s.empty}><Icon name="calendar-clear-outline" size={26} color={theme.sage} /><Text style={s.emptyText}>{t('Nothing planned.')}</Text></View>}
     <Dialog visible={!!deleting} onClose={() => setDeleting(null)} icon="trash-outline" color={theme.danger}
       title={deleting?.kind === 'checkin' ? 'Delete this check-in?' : 'Delete from the schedule?'}
       message={deleting ? `${deleting.plantName}: ${deleting.task}` : undefined}

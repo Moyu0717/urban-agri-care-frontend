@@ -1,4 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { dateLocale } from '../i18n';
 import { router } from 'expo-router';
 import type { Candidate } from '../types/models';
 import { Icon } from './Ui';
@@ -58,7 +59,7 @@ export function RecoveryCard({ recovery }: { recovery: Recovery }) {
       return <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={`${formatWhen(p.createdAt)}: ${p.score}`} onPress={() => router.push({ pathname: '/result', params: { id: p.id, view: '1' } })} style={s.col}>
         <Text style={[s.colScore, { color: tone.main }]}>{arrow}{p.score}</Text>
         <View style={s.track}><View style={[s.fill, { height: `${Math.max(6, p.score)}%`, backgroundColor: tone.main }]} /></View>
-        <Text style={s.colDate} numberOfLines={1}>{new Date(p.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</Text>
+        <Text style={s.colDate} numberOfLines={1}>{new Date(p.createdAt).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' })}</Text>
       </Pressable>;
     })}</View>
     <Text style={s.note}>{L('Leaf score per scan: 100 = healthy, lower = more of the leaf affected. Tap a bar to open that scan.', 'Skor daun bagi setiap imbasan: 100 = sihat, lebih rendah = lebih banyak daun terjejas. Ketik bar untuk membuka imbasan itu.')}</Text>
