@@ -9,6 +9,30 @@ import { isHealthyLabel } from '../data/labels';
 import { formatWhen } from '../utils/dates';
 import type { Recovery } from '../services/insight/health';
 import { L } from '../services/insight/text';
+import type { RetakeTip } from '../services/api/client';
+
+const tipText: Record<RetakeTip, [string, string]> = {
+  too_dark: ['The photo is too dark. Move into daylight or turn on a light (no flash).', 'Gambar terlalu gelap. Pergi ke cahaya siang atau hidupkan lampu (tanpa denyar).'],
+  too_bright: ['The photo is too bright. Step out of direct sun or shade the leaf.', 'Gambar terlalu terang. Elakkan cahaya matahari terus atau teduhkan daun.'],
+  blurry: ['The photo is blurry. Hold the phone still and tap the leaf to focus.', 'Gambar kabur. Pegang telefon dengan stabil dan ketik daun untuk fokus.'],
+  leaf_too_small: ['The leaf is too small. Move closer so one leaf fills most of the frame.', 'Daun terlalu kecil. Dekatkan kamera supaya satu daun memenuhi kebanyakan bingkai.'],
+  one_leaf_plain_background: ['Photograph one leaf on a plain background, like a sheet of paper or your hand.', 'Ambil gambar satu daun dengan latar belakang kosong, seperti sehelai kertas atau tapak tangan.'],
+  show_whole_leaf: ['Show the whole leaf, with its edge and tip, so the plant type is clear.', 'Tunjukkan seluruh daun, termasuk tepi dan hujungnya, supaya jenis pokok jelas.'],
+  closest_spots: ['Photograph the side of the leaf with the clearest spots, close up.', 'Ambil gambar bahagian daun yang paling jelas bintiknya, dari dekat.'],
+};
+
+/** One retake tip in the app language. */
+export const retakeTipText = (tip: RetakeTip) => L(...tipText[tip]);
+
+/** "How to retake": the backend asked for a new photo instead of guessing; these say what to change. */
+export function RetakeCard({ tips }: { tips: RetakeTip[] }) {
+  if (!tips.length) return null;
+  return <View style={s.card}>
+    <View style={s.head}><View style={[s.headIcon, { backgroundColor: theme.primary }]}><Icon name="camera-reverse-outline" size={17} color="#fff" /></View><Text style={s.title}>{L('How to take a better photo', 'Cara ambil gambar yang lebih baik')}</Text></View>
+    {tips.map((tip, i) => <View key={tip} style={s.reason}><Text style={[s.num]}>{i + 1}</Text><Text style={s.text}>{L(...tipText[tip])}</Text></View>)}
+    <Text style={s.note}>{L('We would rather ask again than give you a wrong answer.', 'Kami lebih suka minta gambar semula daripada memberi jawapan yang salah.')}</Text>
+  </View>;
+}
 
 /** "Why the AI thinks so": the plain-language reasons for a scan. */
 export function ExplainCard({ reasons, colour }: { reasons: string[]; colour: string }) {
@@ -71,6 +95,7 @@ const s = themed(() => StyleSheet.create({
   headIcon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   title: { fontFamily: font.bold, fontSize: type.body, color: theme.text },
   reason: { flexDirection: 'row', gap: 10, marginBottom: 8 },
+  num: { width: 20, height: 20, borderRadius: 10, overflow: 'hidden', textAlign: 'center', backgroundColor: theme.primarySoft, color: theme.primary, fontFamily: font.bold, fontSize: type.caption, lineHeight: 20 },
   dot: { width: 7, height: 7, borderRadius: 4, marginTop: 8 },
   text: { flex: 1, fontFamily: font.regular, fontSize: type.small, color: theme.text, lineHeight: lineHeight(type.small) },
   note: { fontFamily: font.regular, fontSize: type.caption, color: theme.muted, marginTop: 6 },

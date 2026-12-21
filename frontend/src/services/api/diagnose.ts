@@ -1,6 +1,6 @@
 import { isHealthyLabel, parseLabel } from '../../data/labels';
 import type { Candidate, Diagnosis, DiagnosisStatus, Explanation, Guidance, Severity } from '../../types/models';
-import { ApiError, adaptCandidates, requestJson } from './client';
+import { ApiError, adaptCandidates, adaptTips, requestJson, type RetakeTip } from './client';
 import { buildMultipartFile } from './multipart';
 import { readPhotoAsJpeg } from './nativePhoto';
 import { quickGuidance, treatmentMarkdown } from './guidance';
@@ -117,7 +117,7 @@ async function uploadPhoto(path: string, uri: string, signal: AbortSignal | unde
 
 /** What the live camera shows: a quick answer, or why there is none (not a leaf, not sure…). */
 export type LiveStatus = 'ok' | 'not_sure' | 'unsupported' | 'not_leaf' | 'retake';
-export type LiveResult = { status: LiveStatus; label?: string; confidence?: number; candidates: Candidate[]; message: string };
+export type LiveResult = { status: LiveStatus; label?: string; confidence?: number; candidates: Candidate[]; message: string; /** Photo advice for this frame (too dark, blurry…), most useful first. */ tips: RetakeTip[] };
 
 /** POST /diagnose/live → { status, label?, confidence?, top_predictions?, message }. */
 export function adaptLive(value: unknown): LiveResult {
@@ -128,9 +128,10 @@ export function adaptLive(value: unknown): LiveResult {
   if (!status) throw new ApiError('format', 'Live response has no known status.');
   const candidates = adaptCandidates(data.top_predictions);
   const message = typeof data.message === 'string' ? data.message : '';
-  if (status !== 'ok') return { status, candidates, message };
+  const tips = adaptTips(data.retake_tips);
+  if (status !== 'ok') return { status, candidates, message, tips };
   if (typeof data.label !== 'string' || !data.label.trim() || typeof data.confidence !== 'number' || data.confidence < 0 || data.confidence > 1) throw new ApiError('format', 'Live response has no label.');
-  return { status, label: data.label.trim(), confidence: data.confidence, candidates, message };
+  return { status, label: data.label.trim(), confidence: data.confidence, candidates, message, tips };
 }
 
 /** One live camera frame. Short timeout: a slow frame is simply skipped. */

@@ -12,6 +12,7 @@ import { isHealthyLabel } from '../data/labels';
 import { conditionName } from '../services/insight/explain';
 import { nextPhotoTip } from '../services/insight/secondOpinion';
 import { L } from '../services/insight/text';
+import { retakeTipText } from '../components/InsightCards';
 import { useThemeVersion } from '../useThemeVersion';
 
 /** Pause between frames, so the phone and the server are not flooded. */
@@ -47,7 +48,7 @@ export default function LiveScan() {
             let next: LiveResult;
             if (apiMode !== 'live') {
               await new Promise((r) => setTimeout(r, 700));
-              next = { status: 'ok', label: 'Tomato___Early_blight', confidence: 0.9, candidates: [], message: '' };
+              next = { status: 'ok', label: 'Tomato___Early_blight', confidence: 0.9, candidates: [], message: '', tips: [] };
             } else {
               const photo = await camera.current.takePictureAsync({ quality: 0.35, skipProcessing: true, shutterSound: false });
               if (!active || !photo?.uri) break;
@@ -123,6 +124,10 @@ export default function LiveScan() {
         <Text style={s.kicker}>{L('Not sure: two guesses', 'Belum pasti: dua tekaan')}</Text>
         {result.candidates.slice(0, 2).map((c) => <Text key={c.label} style={s.alt}>{conditionName(c.label)} · {Math.round(c.confidence * 100)}%</Text>)}
       </> : null}
+      {result?.tips.length ? <View style={s.advice}>
+        <Icon name="bulb-outline" size={16} color={statusColors('Uncertain').main} />
+        <View style={{ flex: 1, gap: 2 }}>{result.tips.slice(0, ok ? 1 : 2).map((tip) => <Text key={tip} style={s.adviceText}>{retakeTipText(tip)}</Text>)}</View>
+      </View> : null}
       <Text style={s.hint}>{hint}</Text>
       {error ? <Banner tone="error" text={error} /> : null}
       <Button label={saving ? L('Saving…', 'Menyimpan…') : L('Save this scan', 'Simpan imbasan ini')} icon="checkmark-circle-outline" disabled={!isSteady || saving} onPress={() => void save()} />
@@ -150,5 +155,7 @@ const s = themed(() => StyleSheet.create({
   barFill: { height: 8, borderRadius: 4 },
   pct: { fontFamily: font.bold, fontSize: type.body },
   alt: { fontFamily: font.semibold, fontSize: type.body, color: theme.text },
+  advice: { flexDirection: 'row', gap: 8, backgroundColor: statusColors('Uncertain').soft, borderRadius: 12, padding: 8 },
+  adviceText: { fontFamily: font.semibold, fontSize: type.small, color: theme.text, lineHeight: lineHeight(type.small) },
   hint: { fontFamily: font.regular, fontSize: type.small, color: theme.muted, lineHeight: lineHeight(type.small), marginBottom: 4 },
 }));

@@ -1,0 +1,14 @@
+{
+  "min_confidence": 0.75,
+  "require_crop_agreement": true,
+  "min_crop_confidence": 0.8,
+  "verify_crop_with_plantnet": true,
+  "capsicum_needs_plantnet": true,
+  "notes": [
+    "When the app gives a disease answer at all. Below these, it asks for a retake with tips (never a guess).",
+    "min_confidence: the disease model's top probability. Re-measured for model v4-realworld (run 2) on 21 Dec 2026 with tools/calibrate_answer_policy.py: on the 5,635 validation photos, 0.75 + crop check 0.8 answers 77.6% with 0.2% of answers wrong; on 2,029 phone-style validation photos it answers 22.3% with 2.0% wrong (the rest get a retake or are turned away). Other plants (900 photos) get an answer 4.0% of the time. Kept at 0.75 / 0.8: the strictest setting that still answers most clean photos.",
+    "require_crop_agreement / min_crop_confidence: the separate crop model must name the same plant, at least this sure.",
+    "verify_crop_with_plantnet: when PLANTNET_API_KEY is set, Pl@ntNet must not name a different plant. capsicum_needs_plantnet: chilli and bell pepper answers need that check (real-world tomato/potato/pepper photos were mostly misread as chilli).",
+    "Re-measure after swapping in a new model: python tools/calibrate_answer_policy.py <labelled photo folder>."
+  ]
+}

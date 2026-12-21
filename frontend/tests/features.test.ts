@@ -16,6 +16,7 @@ test('diagnose answer keeps the top guesses and the explanation facts', async ()
   const { diagnosis } = toDiagnosis(r, 's1', 'file:///a.jpg');
   assert.equal(diagnosis.alternatives?.[0].label, 'Tomato___Target_Spot');
   assert.equal(adaptLive({ status: 'ok', label: 'Rice___Brown_Spot', confidence: 0.8, top_predictions: [] }).label, 'Rice___Brown_Spot');
+  assert.deepEqual(adaptLive({ status: 'retake', retake_tips: ['blurry', 'x', 'too_dark'] }).tips, ['blurry', 'too_dark']);
   assert.equal(adaptLive({ status: 'not_sure', top_predictions: [{ label: 'a___b', confidence: 0.4 }, { label: 'a___c', confidence: 0.3 }] }).candidates.length, 2);
   assert.throws(() => adaptLive({ status: 'weird' }));
 });
@@ -102,4 +103,12 @@ test('leaf chat refuses fruit questions politely and answers offline from the ca
   setLangForTest('en');
   const guidance = '## Quick fixes\n- Remove infected lower leaves and bin them.\n- Water at the base in the morning.';
   assert.match(offlineAnswer('How should I water it?', guidance), /Water at the base/);
+});
+
+test('a retake answer carries tips on what to change', async () => {
+  const { errorTips, errorForStatus } = await import('../src/services/api/client');
+  const raw = JSON.stringify({ detail: 'not sure', retake_tips: ['too_dark', 'nonsense', 'show_whole_leaf'] });
+  assert.deepEqual(errorTips(raw), ['too_dark', 'show_whole_leaf']);
+  assert.deepEqual(errorForStatus(422, 'x', undefined, undefined, errorTips(raw)).tips, ['too_dark', 'show_whole_leaf']);
+  assert.equal(errorTips('{"detail":"x"}'), undefined);
 });
