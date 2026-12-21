@@ -532,3 +532,14 @@ def test_live_scan_gives_photo_advice_on_the_spot(monkeypatch):
     monkeypatch.undo()
     ok = live(LEAF.read_bytes()).json()
     assert ok["status"] == "ok" and isinstance(ok["retake_tips"], list)
+
+
+def test_live_scan_never_names_chilli_or_pepper_without_the_full_check(monkeypatch):
+    # Chilli/pepper answers need the Pl@ntNet check, which live frames skip: live asks for the full check instead.
+    def chilli(_):
+        return {"label": "Chilli___Leaf_Spot", "confidence": 0.97, "details": {"top_predictions": []}}
+    monkeypatch.setattr(main, "diagnose_image", chilli)
+    monkeypatch.setattr(classifier, "USE_LEAF_CHECKS", True)
+    body = live(jpeg()).json()
+    assert body["status"] == "not_sure" and body["reason"] == "needs_full_check" and body["can_save"] is True
+    assert "label" not in body and body["top_predictions"] == []

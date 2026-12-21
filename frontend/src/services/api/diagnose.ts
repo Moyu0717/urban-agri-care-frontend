@@ -117,7 +117,7 @@ async function uploadPhoto(path: string, uri: string, signal: AbortSignal | unde
 
 /** What the live camera shows: a quick answer, or why there is none (not a leaf, not sure…). */
 export type LiveStatus = 'ok' | 'not_sure' | 'unsupported' | 'not_leaf' | 'retake';
-export type LiveResult = { status: LiveStatus; label?: string; confidence?: number; candidates: Candidate[]; message: string; /** Photo advice for this frame (too dark, blurry…), most useful first. */ tips: RetakeTip[] };
+export type LiveResult = { status: LiveStatus; label?: string; confidence?: number; candidates: Candidate[]; message: string; /** Photo advice for this frame (too dark, blurry…), most useful first. */ tips: RetakeTip[]; /** Why the backend held back (e.g. needs_full_check). */ reason?: string; /** The full scan may still answer this frame (chilli/pepper need the plant check). */ canSave?: boolean };
 
 /** POST /diagnose/live → { status, label?, confidence?, top_predictions?, message }. */
 export function adaptLive(value: unknown): LiveResult {
@@ -129,12 +129,13 @@ export function adaptLive(value: unknown): LiveResult {
   const candidates = adaptCandidates(data.top_predictions);
   const message = typeof data.message === 'string' ? data.message : '';
   const tips = adaptTips(data.retake_tips);
-  if (status !== 'ok') return { status, candidates, message, tips };
+  const reason = typeof data.reason === 'string' ? data.reason : undefined;
+  if (status !== 'ok') return { status, candidates, message, tips, ...(reason ? { reason } : {}), ...(data.can_save === true ? { canSave: true } : {}) };
   if (typeof data.label !== 'string' || !data.label.trim() || typeof data.confidence !== 'number' || data.confidence < 0 || data.confidence > 1) throw new ApiError('format', 'Live response has no label.');
   return { status, label: data.label.trim(), confidence: data.confidence, candidates, message, tips };
 }
 
 /** One live camera frame. Short timeout: a slow frame is simply skipped. */
-export async function diagnoseLive(uri: string, signal?: AbortSignal): Promise<LiveResult> {
-  return adaptLive(await uploadPhoto('/diagnose/live', uri, signal, 8000));
+export async function diagnoseLive(uri: string, signal?: AbortSignal, timeout = 8000): Promise<LiveResult> {
+  return adaptLive(await uploadPhoto('/diagnose/live', uri, signal, timeout));
 }

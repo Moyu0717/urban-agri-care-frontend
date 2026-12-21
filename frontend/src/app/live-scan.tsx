@@ -10,15 +10,36 @@ import { uid } from '../services/plants/resolve';
 import { useLocalStore } from '../services/storage/LocalStore';
 import { isHealthyLabel } from '../data/labels';
 import { conditionName } from '../services/insight/explain';
-import { nextPhotoTip } from '../services/insight/secondOpinion';
+import { liveView, screenHintText } from '../services/insight/live';
 import { L } from '../services/insight/text';
 import { retakeTipText } from '../components/InsightCards';
 import { useThemeVersion } from '../useThemeVersion';
 
 /** Pause between frames, so the phone and the server are not flooded. */
 const FRAME_GAP_MS = 900;
-/** Same answer this many frames in a row = steady, and the result can be saved. */
-const STEADY_FRAMES = 2;
+/** The first frame may wake a sleeping server (Render), so it gets longer than the usual 8 s. */
+const FIRST_FRAME_TIMEOUT_MS = 45000;
+/** A camera that takes longer than this to give a frame is reported, never waited on forever. */
+const CAMERA_TIMEOUT_MS = 6000;
+
+/** Rejects when the promise takes longer than `ms`, so one stuck step can't freeze the loop. */
+function within<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms);
+    promise.then((value) => { clearTimeout(timer); resolve(value); }, (cause) => { clearTimeout(timer); reject(cause); });
+  });
+}
+
+/** Words for a failed frame. A 404 means the server runs an older backend without live scan. */
+function frameError(cause: unknown): string {
+  if (cause instanceof ApiError) {
+    if (cause.code === 'missing' || cause.status === 404) return L('Live scan is not on the server yet. Deploy the latest backend on Render.', 'Imbasan langsung belum ada di pelayan. Lancarkan backend terkini di Render.');
+    if (cause.code === 'timeout') return L('The AI is taking too long to answer.', 'AI mengambil masa terlalu lama untuk menjawab.');
+    if (cause.code === 'network') return L('No connection to the AI server.', 'Tiada sambungan ke pelayan AI.');
+    return cause.message;
+  }
+  return cause instanceof Error && cause.message ? cause.message : L('The camera frame could not be checked.', 'Bingkai kamera tidak dapat diperiksa.');
+}
 
 /** Live camera scan: the diagnosis updates while you point the camera at a leaf; "Save this scan" keeps it. */
 export default function LiveScan() {
@@ -32,8 +53,22 @@ export default function LiveScan() {
   const [steady, setSteady] = useState(0);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  // The full check's answer when it can't save (not sure, other plant…): stays until the next tap.
+  const [saveError, setSaveError] = useState('');
+  const [offFrames, setOffFrames] = useState(0);
+  const [waitingMs, setWaitingMs] = useState(0);
   const busy = useRef(false);
   const last = useRef('');
+  const answered = useRef(false);
+  // The camera is used even if onCameraReady never fires (some Android phones): after 3 s we try anyway.
+  useEffect(() => { const timer = setTimeout(() => setReady(true), 3000); return () => clearTimeout(timer); }, []);
+  // How long the first answer has been awaited, for the "server is waking up" note.
+  useEffect(() => {
+    if (result || !ready) return;
+    const started = Date.now();
+    const timer = setInterval(() => setWaitingMs(Date.now() - started), 1000);
+    return () => clearInterval(timer);
+  }, [result, ready]);
   useFocusEffect(useCallback(() => { setFocused(true); return () => setFocused(false); }, []));
 
   useEffect(() => {
@@ -50,18 +85,24 @@ export default function LiveScan() {
               await new Promise((r) => setTimeout(r, 700));
               next = { status: 'ok', label: 'Tomato___Early_blight', confidence: 0.9, candidates: [], message: '', tips: [] };
             } else {
-              const photo = await camera.current.takePictureAsync({ quality: 0.35, skipProcessing: true, shutterSound: false });
-              if (!active || !photo?.uri) break;
-              next = await diagnoseLive(photo.uri, controller.signal);
+              const photo = await within(camera.current.takePictureAsync({ quality: 0.35, skipProcessing: true, shutterSound: false }), CAMERA_TIMEOUT_MS, L('The camera did not give a picture. Go back and open Live scan again.', 'Kamera tidak memberi gambar. Kembali dan buka Imbasan langsung sekali lagi.'));
+              if (!active) break;
+              if (!photo?.uri) throw new Error(L('The camera did not give a picture. Go back and open Live scan again.', 'Kamera tidak memberi gambar. Kembali dan buka Imbasan langsung sekali lagi.'));
+              next = await diagnoseLive(photo.uri, controller.signal, answered.current ? undefined : FIRST_FRAME_TIMEOUT_MS);
+              answered.current = true;
             }
             if (!active) break;
-            const key = `${next.status}:${next.label ?? ''}`;
+            const key = `${next.status}:${next.label ?? ''}:${next.reason ?? ''}`;
             setSteady((n) => (key === last.current ? n + 1 : 1));
             last.current = key;
+            const usable = next.status === 'ok' || next.reason === 'needs_full_check';
+            setOffFrames((n) => (usable ? 0 : n + 1));
             setResult(next); setError('');
           } catch (cause) {
             if (!active) break;
-            setError(cause instanceof ApiError ? cause.message : L('The camera frame could not be checked.', 'Bingkai kamera tidak dapat diperiksa.'));
+            // A failed frame clears the old answer, so nothing stale stays on screen.
+            last.current = ''; setSteady(0); setResult(null);
+            setError(frameError(cause));
           } finally { busy.current = false; }
         }
         await new Promise((r) => setTimeout(r, FRAME_GAP_MS));
@@ -74,7 +115,7 @@ export default function LiveScan() {
   /** Takes one sharp photo and runs the full diagnosis (heatmap, severity, care), like the normal scan. */
   const save = async () => {
     if (!camera.current || saving) return;
-    setSaving(true); setError('');
+    setSaving(true); setSaveError('');
     try {
       while (busy.current) await new Promise((r) => setTimeout(r, 100));
       const photo = await camera.current.takePictureAsync({ quality: 0.85, shutterSound: false });
@@ -86,7 +127,7 @@ export default function LiveScan() {
       router.replace({ pathname: '/result', params: { id: diagnosis.id } });
     } catch (cause) {
       setSaving(false);
-      setError(cause instanceof ApiError ? cause.message : L('Could not save this scan. Hold still and try again.', 'Imbasan tidak dapat disimpan. Pegang kamera dengan stabil dan cuba lagi.'));
+      setSaveError(cause instanceof ApiError ? cause.message : L('Could not save this scan. Hold still and try again.', 'Imbasan tidak dapat disimpan. Pegang kamera dengan stabil dan cuba lagi.'));
     }
   };
 
@@ -97,15 +138,12 @@ export default function LiveScan() {
     <Button label="Back" icon="chevron-back" onPress={goBack} outline />
   </Page>;
 
-  const ok = result?.status === 'ok' && result.label;
-  const tone = statusColors(ok ? (isHealthyLabel(result.label!) ? 'Healthy' : (result.confidence ?? 0) < 0.6 ? 'Uncertain' : 'Unhealthy') : 'Uncertain');
-  const isSteady = ok && steady >= STEADY_FRAMES;
-  const hint = !result ? L('Point the camera at one leaf…', 'Halakan kamera pada satu daun…')
-    : result.status === 'not_leaf' ? L('No leaf in view. Point at one leaf.', 'Tiada daun kelihatan. Halakan pada satu daun.')
-      : result.status === 'unsupported' ? L('This leaf is not chilli, pepper, potato, rice or tomato.', 'Daun ini bukan cili, lada, kentang, padi atau tomato.')
-        : result.status === 'retake' ? L('Move closer and keep the leaf in good light.', 'Dekatkan kamera dan pastikan daun dalam cahaya yang baik.')
-          : result.status === 'not_sure' ? (result.candidates.length >= 2 ? nextPhotoTip(result.candidates[0].label, result.candidates[1].label) : L('Not sure yet. Move closer and hold still.', 'Belum pasti. Dekatkan kamera dan pegang dengan stabil.'))
-            : isSteady ? L('Steady. Tap Save to keep this scan.', 'Stabil. Ketik Simpan untuk menyimpan imbasan ini.') : L('Hold still…', 'Pegang dengan stabil…');
+  const view = liveView({ result, steady, offFrames, waitingMs, cameraReady: ready, error });
+  // The disease name shows only once the same answer came back several frames in a row.
+  const ok = view.showAnswer && result?.status === 'ok' && result.label;
+  const tone = statusColors(ok ? (isHealthyLabel(result.label!) ? 'Healthy' : 'Unhealthy') : 'Uncertain');
+  const viewColour = view.tone === 'ok' ? tone.main : view.tone === 'error' ? theme.danger : view.tone === 'warn' ? statusColors('Uncertain').main : theme.muted;
+  const viewIcon = view.tone === 'ok' ? 'checkmark-circle' : view.tone === 'error' ? 'cloud-offline-outline' : view.tone === 'warn' ? 'alert-circle-outline' : 'scan-outline';
 
   return <View style={s.screen}>
     <CameraView ref={camera} style={StyleSheet.absoluteFill} facing="back" onCameraReady={() => setReady(true)} animateShutter={false} />
@@ -120,17 +158,21 @@ export default function LiveScan() {
         <Text style={s.kicker}>{L('The AI sees', 'AI nampak')}</Text>
         <Text style={s.name} numberOfLines={2}>{conditionName(result.label!)}</Text>
         <View style={s.barRow}><View style={s.bar}><View style={[s.barFill, { width: `${Math.round((result.confidence ?? 0) * 100)}%`, backgroundColor: tone.main }]} /></View><Text style={[s.pct, { color: tone.main }]}>{Math.round((result.confidence ?? 0) * 100)}%</Text></View>
-      </> : result?.status === 'not_sure' && result.candidates.length >= 2 ? <>
-        <Text style={s.kicker}>{L('Not sure: two guesses', 'Belum pasti: dua tekaan')}</Text>
-        {result.candidates.slice(0, 2).map((c) => <Text key={c.label} style={s.alt}>{conditionName(c.label)} · {Math.round(c.confidence * 100)}%</Text>)}
       </> : null}
-      {result?.tips.length ? <View style={s.advice}>
+      <View style={s.statusRow}>
+        <Icon name={viewIcon} size={20} color={viewColour} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={[s.statusTitle, { color: view.tone === 'error' ? theme.danger : theme.text }]}>{view.title}</Text>
+          {view.body ? <Text style={s.hint}>{view.body}</Text> : null}
+        </View>
+      </View>
+      {view.screenHint ? <View style={s.advice}><Icon name="tv-outline" size={16} color={statusColors('Uncertain').main} /><Text style={[s.adviceText, { flex: 1 }]}>{screenHintText()}</Text></View> : null}
+      {!view.screenHint && result?.tips.length ? <View style={s.advice}>
         <Icon name="bulb-outline" size={16} color={statusColors('Uncertain').main} />
         <View style={{ flex: 1, gap: 2 }}>{result.tips.slice(0, ok ? 1 : 2).map((tip) => <Text key={tip} style={s.adviceText}>{retakeTipText(tip)}</Text>)}</View>
       </View> : null}
-      <Text style={s.hint}>{hint}</Text>
-      {error ? <Banner tone="error" text={error} /> : null}
-      <Button label={saving ? L('Saving…', 'Menyimpan…') : L('Save this scan', 'Simpan imbasan ini')} icon="checkmark-circle-outline" disabled={!isSteady || saving} onPress={() => void save()} />
+      {saveError ? <Banner tone="error" text={saveError} /> : null}
+      <Button label={saving ? L('Checking…', 'Memeriksa…') : L('Check this leaf', 'Periksa daun ini')} icon="checkmark-circle-outline" disabled={!view.canSave || saving} onPress={() => void save()} />
     </View>
   </View>;
 }
@@ -157,5 +199,7 @@ const s = themed(() => StyleSheet.create({
   alt: { fontFamily: font.semibold, fontSize: type.body, color: theme.text },
   advice: { flexDirection: 'row', gap: 8, backgroundColor: statusColors('Uncertain').soft, borderRadius: 12, padding: 8 },
   adviceText: { fontFamily: font.semibold, fontSize: type.small, color: theme.text, lineHeight: lineHeight(type.small) },
+  statusRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  statusTitle: { fontFamily: font.semibold, fontSize: type.body, lineHeight: lineHeight(type.body) },
   hint: { fontFamily: font.regular, fontSize: type.small, color: theme.muted, lineHeight: lineHeight(type.small), marginBottom: 4 },
 }));

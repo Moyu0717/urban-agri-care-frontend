@@ -315,6 +315,16 @@ def second_opinion_list(diagnosis):
     ]
 
 
+NEEDS_FULL_CHECK_MESSAGE = "This needs a full check. Hold still and tap Check this leaf."
+
+
+def live_needs_full_check(label):
+    """True when the answer policy only allows this answer after the Pl@ntNet plant check (chilli and pepper)."""
+    policy = classifier.answer_policy() if classifier.USE_LEAF_CHECKS else {}
+    return (bool(policy.get("verify_crop_with_plantnet")) and bool(policy.get("capsicum_needs_plantnet"))
+            and LABEL_GROUP.get(label.split("___", 1)[0]) == "capsicum")
+
+
 @app.post("/diagnose/live")
 async def diagnose_live(
     file: UploadFile = File(...)
@@ -342,6 +352,12 @@ async def diagnose_live(
         raise HTTPException(status_code=503, detail=str(error)) from error
     except Exception:
         raise HTTPException(status_code=500, detail="The image could not be processed.") from None
+    if live_needs_full_check(diagnosis["label"]):
+        # Chilli and bell pepper answers need the Pl@ntNet plant check (the answer policy), which is too slow and
+        # costly for every frame. Live scan never names them: the full scan behind "Check this leaf" does.
+        return {"status": "not_sure", "reason": "needs_full_check", "can_save": True,
+                "message": NEEDS_FULL_CHECK_MESSAGE, "top_predictions": [],
+                "retake_tips": await run_in_threadpool(photo_tips, image_bytes)}
     return {
         "status": "ok",
         "label": diagnosis["label"],

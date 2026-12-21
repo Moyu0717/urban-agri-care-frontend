@@ -130,3 +130,19 @@ test('second opinion: honest wording and the user can save either guess as their
   assert.equal(runnerUp.status, 'Healthy');
   assert.equal(runnerUp.crop, 'Potato');
 });
+
+test('live scan: never blank, names a disease only when steady, and never names a frame that needs the full check', async () => {
+  const { liveView, STEADY_FRAMES } = await import('../src/services/insight/live');
+  const base = { steady: 1, offFrames: 0, waitingMs: 0, cameraReady: true };
+  const okFrame = { status: 'ok' as const, label: 'Chilli___healthy', confidence: 0.9, candidates: [], message: '', tips: [] };
+  assert.ok(liveView({ ...base, result: null, cameraReady: false }).title);
+  assert.match(liveView({ ...base, result: null, waitingMs: 6000 }).body ?? '', /wake up/);
+  assert.equal(liveView({ ...base, result: okFrame }).showAnswer, false);
+  assert.equal(liveView({ ...base, result: okFrame, steady: STEADY_FRAMES }).showAnswer, true);
+  const check = { status: 'not_sure' as const, reason: 'needs_full_check', canSave: true, candidates: [], message: '', tips: [] };
+  const v = liveView({ ...base, result: check, steady: STEADY_FRAMES });
+  assert.equal(v.showAnswer, false); assert.equal(v.canSave, true);
+  const notLeaf = { status: 'not_leaf' as const, candidates: [], message: '', tips: [] };
+  assert.equal(liveView({ ...base, result: notLeaf, offFrames: 3 }).screenHint, true);
+  assert.match(liveView({ ...base, result: null, error: 'No connection to the AI server.' }).title, /No connection/);
+});
