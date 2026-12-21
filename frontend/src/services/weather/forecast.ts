@@ -6,7 +6,8 @@ import { adaptForecast, forecastUrl, weatherSignature, type Forecast } from './a
  * Weather from Open-Meteo (free, no key or sign-up). The phone's location is asked once; without it the
  * forecast is for Kuala Lumpur. The forecast is kept for a few hours so reminders can use it offline.
  */
-const KEY = 'urban-agri-care:weather:v1';
+// v2: hours, min temperature and the plant tiles; older saved forecasts are fetched again.
+const KEY = 'urban-agri-care:weather:v2';
 // The card shows the weather right now, so it is refreshed every half hour (Open-Meteo updates every 15 minutes).
 const FRESH_MS = 30 * 60 * 1000;
 const DEFAULT = { latitude: 3.139, longitude: 101.687, place: 'Kuala Lumpur' };
@@ -23,7 +24,12 @@ async function position(): Promise<{ latitude: number; longitude: number; place:
     const existing = await Location.getForegroundPermissionsAsync();
     const permission = existing.granted || !existing.canAskAgain ? existing : await Location.requestForegroundPermissionsAsync();
     if (!permission.granted) return { ...DEFAULT, approximate: true };
-    const fix = (await Location.getLastKnownPositionAsync({ maxAge: 6 * 60 * 60 * 1000 })) ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low }));
+    // Lowest accuracy (network) is enough for the weather, and works when the phone's precise location is off.
+    const fix = (await Location.getLastKnownPositionAsync({ maxAge: 6 * 60 * 60 * 1000 })) ?? (await Promise.race([
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Lowest }),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 8000)),
+    ]));
+    if (!fix) return { ...DEFAULT, approximate: true };
     return { latitude: fix.coords.latitude, longitude: fix.coords.longitude, place: 'Your area', approximate: false };
   } catch {
     return { ...DEFAULT, approximate: true };
@@ -50,7 +56,7 @@ export async function askLocation(): Promise<boolean> {
 export async function getForecast(force = false, timeoutMs = 10000): Promise<{ forecast: Forecast | null; fresh: boolean }> {
   const cached = await cachedForecast();
   // A forecast saved before the card had an hour row (no `now.hours`) is fetched again.
-  if (!force && cached && cached.now?.hours && Date.now() - new Date(cached.fetchedAt).getTime() < FRESH_MS) return { forecast: cached, fresh: false };
+  if (!force && cached && Date.now() - new Date(cached.fetchedAt).getTime() < FRESH_MS) return { forecast: cached, fresh: false };
   // The timer starts after the location question, so a slow answer to the permission prompt does not cancel the download.
   const where = await position();
   const controller = new AbortController();

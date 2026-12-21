@@ -57,7 +57,8 @@ function LiveScan() {
       if (cause instanceof ApiError && cause.plant) { setOtherPlant(cause.plant); return; }
       // Not sure between two answers: show both side by side and which photo to take next (second opinion).
       if (cause instanceof ApiError && cause.candidates && cause.candidates.length >= 2) { setGuesses([cause.candidates[0], cause.candidates[1]]); return; }
-      if (!(cause instanceof ApiError && cause.code === 'image')) console.error('[scan] save/navigate failed:', cause);
+      // Backend and network answers already show as a message; only an unexpected fault is a red error.
+      if (cause instanceof ApiError) console.log('[scan] failed:', cause.code, cause.message); else console.error('[scan] save/navigate failed:', cause);
       setError(cause instanceof ApiError ? apiMessage(cause.message) : 'Could not save. Try again.');
     }
   }, [update]);

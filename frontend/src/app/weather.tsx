@@ -29,6 +29,7 @@ export default function Weather() {
       if (!(await askLocation())) { toast(t('Location is off.'), 'location-outline'); return; }
       const { forecast: next } = await getForecast(true);
       if (next) setFresh(next);
+      if (!next || next.approximate) toast(t('Could not find your location. Try again.'), 'location-outline');
     } finally { setLocating(false); }
   };
   const today = todayIso();

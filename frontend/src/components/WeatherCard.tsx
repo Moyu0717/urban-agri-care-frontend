@@ -90,8 +90,8 @@ export default function WeatherCard({ forecast, today, plantNames }: { forecast:
   </Pressable>;
 }
 
-/** "2 AM" from Open-Meteo's local "2026-12-22T02:00". */
-export const hourLabel = (time: string) => { const h = Number(time.slice(11, 13)); return `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`; };
+/** "02:00" from Open-Meteo's local "2026-12-22T02:00" (24-hour, like the rest of the app). */
+export const hourLabel = (time: string) => time.slice(11, 16);
 
 const s = themed(() => StyleSheet.create({
   card: { backgroundColor: theme.surface, borderRadius: 16, paddingVertical: 10, paddingHorizontal: 12, marginBottom: 10, ...shadow },
