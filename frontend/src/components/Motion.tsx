@@ -115,27 +115,50 @@ export function useKeyboardHeight() {
 /** Pull a sheet down this far (or flick it) and it closes. */
 const SHEET_CLOSE_DRAG = 110;
 
-/** Swipe-down-to-close for a sheet: on the handle and title at any time, on the content once scrolled to the top. */
+/** Pull further than this past the top of a sheet's content (iOS bounce) and it closes too. */
+const SHEET_OVERSCROLL_CLOSE = 70;
+
+/**
+ * Swipe-down-to-close for a sheet. The grab bar and title claim the touch as soon as a finger lands there, so the
+ * drag always reaches the sheet. On the content: iOS pulls past the top with its native bounce (checked on release),
+ * Android hands a downward drag at the top of the content to the sheet.
+ */
 class SheetGesture {
   private atTop = true;
   private close: () => void = () => {};
   private drag: Animated.Value;
-  readonly pan;
+  readonly grab;
+  readonly bar;
+  readonly content;
   constructor(drag: Animated.Value) {
     this.drag = drag;
-    const wantsDrag = (dx: number, dy: number) => this.atTop && dy > 6 && Math.abs(dy) > Math.abs(dx) * 1.2;
-    this.pan = PanResponder.create({
-      onMoveShouldSetPanResponderCapture: (_, g) => wantsDrag(g.dx, g.dy),
-      onMoveShouldSetPanResponder: (_, g) => wantsDrag(g.dx, g.dy),
-      onPanResponderMove: (_, g) => drag.setValue(Math.max(0, g.dy)),
-      onPanResponderRelease: (_, g) => this.settle(g.dy, g.vy),
+    const handlers = {
+      onPanResponderMove: (_: unknown, g: { dy: number }) => drag.setValue(Math.max(0, g.dy)),
+      onPanResponderRelease: (_: unknown, g: { dy: number; vy: number }) => this.settle(g.dy, g.vy),
       onPanResponderTerminate: () => this.settle(0, 0),
       onPanResponderTerminationRequest: () => false,
+    };
+    // Title row: claim on touch-down (the close button inside still gets its own taps); a drag moves the sheet.
+    this.grab = PanResponder.create({ onStartShouldSetPanResponder: () => true, onMoveShouldSetPanResponder: () => true, ...handlers });
+    // Grab bar: the same, and a plain tap on it closes too, like most bottom sheets.
+    this.bar = PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      ...handlers,
+      onPanResponderRelease: (_, g) => (Math.abs(g.dy) < 4 && Math.abs(g.dx) < 4 ? this.close() : this.settle(g.dy, g.vy)),
+    });
+    const wantsDrag = (dx: number, dy: number) => Platform.OS !== 'ios' && this.atTop && dy > 8 && Math.abs(dy) > Math.abs(dx) * 1.2;
+    this.content = PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_, g) => wantsDrag(g.dx, g.dy),
+      onMoveShouldSetPanResponder: (_, g) => wantsDrag(g.dx, g.dy),
+      ...handlers,
     });
   }
   setClose(close: () => void) { this.close = close; }
   reset() { this.drag.setValue(0); this.atTop = true; }
   scrolled(y: number) { this.atTop = y <= 0; }
+  /** iOS: the content was pulled down past its top (native bounce) and let go. */
+  released(y: number) { if (y < -SHEET_OVERSCROLL_CLOSE) this.settle(SHEET_CLOSE_DRAG + 1, 0); }
   private settle(dy: number, vy: number) {
     if (dy > SHEET_CLOSE_DRAG || vy > 0.9) Animated.timing(this.drag, { toValue: 700, duration: 180, easing: Easing.out(Easing.quad), useNativeDriver: true }).start(() => this.close());
     else Animated.spring(this.drag, { toValue: 0, friction: 7, tension: 90, useNativeDriver: true }).start();
@@ -148,21 +171,26 @@ export function Sheet({ visible, onClose, title, children }: PropsWithChildren<{
   const keyboard = useKeyboardHeight();
   const { height: screenHeight } = useWindowDimensions();
   const lift = keyboard > 0 ? { bottom: keyboard, maxHeight: Math.max(220, screenHeight - keyboard - 48), paddingBottom: 12 } : null;
-  // Swipe down to close: on the handle and title at any time, and on the content when it is scrolled to the top.
   const [drag] = useState(() => new Animated.Value(0));
   const [gesture] = useState(() => new SheetGesture(drag));
   useEffect(() => { gesture.setClose(onClose); }, [gesture, onClose]);
   useEffect(() => { if (visible) gesture.reset(); }, [gesture, visible]);
-  const slide = Animated.add(value.interpolate({ inputRange: [0, 1], outputRange: [500, 0] }), drag);
-  const fadeWithDrag = Animated.multiply(value, drag.interpolate({ inputRange: [0, 400], outputRange: [1, 0.2], extrapolate: 'clamp' }));
+  // Built once, so the drag and the open/close animation always drive the same native nodes.
+  const [motion] = useState(() => ({
+    slide: Animated.add(value.interpolate({ inputRange: [0, 1], outputRange: [500, 0] }), drag),
+    fade: Animated.multiply(value, drag.interpolate({ inputRange: [0, 400], outputRange: [1, 0.2], extrapolate: 'clamp' })),
+  }));
   // The Modal stays rendered and is hidden with `visible`, never removed while showing: on iOS a Modal that is
   // removed while visible can leave an invisible layer over the screen that swallows every tap.
   return <Modal transparent visible={mounted} animationType="none" onRequestClose={onClose} statusBarTranslucent>
-    <Animated.View style={[s.backdrop, { opacity: fadeWithDrag }]}><Pressable accessibilityLabel={t('Close')} style={StyleSheet.absoluteFill} onPress={onClose} /></Animated.View>
-    <Animated.View {...gesture.pan.panHandlers} style={[s.sheet, lift, { transform: [{ translateY: slide }] }]}>
-      <View style={s.handleArea} accessibilityHint="Swipe down to close"><View style={s.handle} /></View>
-      {title ? <View style={s.sheetHead}><Text style={s.sheetTitle}>{t(title)}</Text><Pressable accessibilityRole="button" accessibilityLabel={t('Close')} onPress={onClose} hitSlop={10} style={s.close}><Ionicons name="close" size={20} color={theme.text} /></Pressable></View> : null}
-      <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ paddingBottom: 8 }} keyboardShouldPersistTaps="handled" scrollEventThrottle={16} onScroll={(e) => gesture.scrolled(e.nativeEvent.contentOffset.y)}>{children}</ScrollView>
+    <Animated.View style={[s.backdrop, { opacity: motion.fade }]}><Pressable accessibilityLabel={t('Close')} style={StyleSheet.absoluteFill} onPress={onClose} /></Animated.View>
+    <Animated.View {...gesture.content.panHandlers} style={[s.sheet, lift, { transform: [{ translateY: motion.slide }] }]}>
+      <View {...gesture.bar.panHandlers} style={s.handleArea} accessibilityRole="button" accessibilityLabel={t('Close')} accessibilityHint="Swipe down or tap to close"><View style={s.handle} /></View>
+      <View {...gesture.grab.panHandlers}>
+        {title ? <View style={s.sheetHead}><Text style={s.sheetTitle}>{t(title)}</Text><Pressable accessibilityRole="button" accessibilityLabel={t('Close')} onPress={onClose} hitSlop={10} style={s.close}><Ionicons name="close" size={20} color={theme.text} /></Pressable></View> : null}
+      </View>
+      <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ paddingBottom: 8 }} keyboardShouldPersistTaps="handled" scrollEventThrottle={16}
+        onScroll={(e) => gesture.scrolled(e.nativeEvent.contentOffset.y)} onScrollEndDrag={(e) => gesture.released(e.nativeEvent.contentOffset.y)}>{children}</ScrollView>
     </Animated.View>
   </Modal>;
 }
@@ -248,7 +276,7 @@ export function useToastMessage(message: string, isOk: boolean, clear: () => voi
 const s = themed(() => StyleSheet.create({
   backdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(20,28,20,0.45)' },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '88%', backgroundColor: theme.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 20, paddingBottom: 28, ...shadow, elevation: 20 },
-  handleArea: { paddingVertical: 4, alignSelf: 'stretch' },
+  handleArea: { paddingTop: 6, paddingBottom: 10, alignSelf: 'stretch' },
   handle: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: theme.border, marginTop: 10, marginBottom: 6 },
   sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10 },
   sheetTitle: { fontFamily: font.bold, fontSize: type.title, color: theme.text, letterSpacing: -0.3 },

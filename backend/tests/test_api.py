@@ -543,3 +543,37 @@ def test_live_scan_never_names_chilli_or_pepper_without_the_full_check(monkeypat
     body = live(jpeg()).json()
     assert body["status"] == "not_sure" and body["reason"] == "needs_full_check" and body["can_save"] is True
     assert "label" not in body and body["top_predictions"] == []
+
+
+def test_gallery_photos_are_answered_without_the_strict_policy(monkeypatch):
+    # Camera photos keep the strict answer policy; gallery photos (can't be retaken) use the model's own bar.
+    def run(_, strict=True):
+        if strict:
+            raise classifier.NotSureError(classifier.NOT_SURE_MESSAGE, [{"label": "Potato___Late_blight", "confidence": 0.62},
+                                                                         {"label": "Potato___healthy", "confidence": 0.2}])
+        return {"label": "Potato___Late_blight", "confidence": 0.62, "model_version": "t", "details": {"top_predictions": []}}
+    monkeypatch.setattr(main, "diagnose_image", run)
+    assert post(jpeg()).status_code == 422
+    r = client.post("/diagnose?source=gallery", files={"file": ("leaf.jpg", jpeg(), "image/jpeg")})
+    assert r.status_code == 200 and r.json()["label"] == "Potato___Late_blight"
+
+
+def test_gallery_not_sure_gives_guesses_never_retake_tips(monkeypatch):
+    def run(_, strict=True):
+        raise classifier.NotSureError(classifier.NOT_SURE_MESSAGE, [{"label": "Rice___Brown_Spot", "confidence": 0.3},
+                                                                     {"label": "Rice___Leaf_Blast", "confidence": 0.25}],
+                                      reason="crop_disagrees")
+    monkeypatch.setattr(main, "diagnose_image", run)
+    body = client.post("/diagnose?source=gallery", files={"file": ("leaf.jpg", jpeg((10, 20, 10)), "image/jpeg")}).json()
+    assert body["retake_tips"] == [] and len(body["second_opinion"]) == 2 and "retake" not in body["detail"].lower()
+
+
+def test_gallery_answer_is_not_blocked_when_plantnet_names_another_of_our_crops(monkeypatch):
+    monkeypatch.setattr(main, "diagnose_image", lambda _, strict=True: {
+        "label": "Potato___Early_blight", "confidence": 0.9, "model_version": "t", "details": {"top_predictions": []}})
+    monkeypatch.setattr(classifier, "USE_LEAF_CHECKS", True)
+    monkeypatch.setattr(main, "identify_plant", lambda _: {"is_leaf": True, "common_name": "Tomato", "scientific_name": "Solanum lycopersicum",
+                                                            "confidence": "high", "candidates": "Tomato"})
+    gallery = client.post("/diagnose?source=gallery", files={"file": ("leaf.jpg", jpeg(), "image/jpeg")})
+    assert gallery.status_code == 200 and gallery.json()["label"] == "Potato___Early_blight"
+    assert post(jpeg()).status_code == 422  # camera photos keep the plant check

@@ -312,7 +312,7 @@ def _crop_of(label):
     return label.split("___", 1)[0].replace(",_bell", "")
 
 
-def predict_leaf(image_bytes):
+def predict_leaf(image_bytes, strict=True):
     """Classify a leaf image with the trained model.
 
     Args:
@@ -325,6 +325,9 @@ def predict_leaf(image_bytes):
 
     Raises:
         LowQualityImageError: If the image is empty or unreadable.
+
+    ``strict=False`` (gallery photos, which can't be retaken): the leaf checks still run, but only
+    decision.json's own confidence bar applies, not the stricter answer policy or the crop agreement.
     """
     if not image_bytes:
         raise LowQualityImageError("The uploaded image is empty.")
@@ -369,7 +372,7 @@ def predict_leaf(image_bytes):
             raise UnsupportedLeafError(UNSUPPORTED_LEAF_MESSAGE)
 
     # 3. Is the model sure enough? The stricter of decision.json's threshold and the answer policy.
-    policy = answer_policy() if USE_LEAF_CHECKS else {}
+    policy = answer_policy() if USE_LEAF_CHECKS and strict else {}
     min_conf = max(float(decision.get("confidence_threshold") or 0.0), float(policy.get("min_confidence") or 0.0)) if USE_LEAF_CHECKS else None
     if min_conf is not None and best["confidence"] < min_conf:
         raise NotSureError(NOT_SURE_MESSAGE, top)

@@ -107,7 +107,7 @@ import { Banner, Button, Chip, Choice, Icon, Info, InputAction, LeafArt, Page, S
 import PersistedPhoto from '../components/PersistedPhoto';
 import { useLocalStore } from '../services/storage/LocalStore';
 import { choosePhoto } from '../services/storage/photos';
-import type { JournalEntry } from '../types/models';
+import type { JournalEntry, LocalData } from '../types/models';
 import { font, shadow, theme, type, lineHeight, themed } from '../theme';
 import { formatWhen } from '../utils/dates';
 import { effective } from '../services/feedback/corrections';
@@ -115,7 +115,8 @@ import { displayCondition } from '../data/labels';
 import { Dialog, Sheet, useToast } from '../components/Motion';
 import { cancelCheckIn, syncSlotReminders } from '../services/reminders/local';
 import { goHome } from '../components/Ui';
-import { removeJournalEntry, removePlantData } from '../services/storage/planUpdates';
+import { plantScanIds, removeJournalEntry, removePlantData } from '../services/storage/planUpdates';
+import { deleteFileIfUnused } from '../services/storage/photoLibrary';
 import { useDeleteScan, useUndoableDelete } from '../services/storage/useUndoableDelete';
 import { useThemeVersion } from '../useThemeVersion';
 import { t } from '../i18n';
@@ -181,15 +182,21 @@ export default function Journal() {
       await update((old) => ({ ...old, journal: [...old.journal, entry] })); setMessage('Photo copied and saved to this plant.');
     } catch { setMessage('Photo not saved. Try again.'); }
   };
-  // Deleting a plant removes its plans (and their reminders) and journal; its scans stay in History, unlinked.
+  // Deleting a plant removes its scans (History and Gallery), plans (and their reminders) and journal.
   const removePlant = async () => {
     if (!plant) return;
-    const plans = data.plans.filter((item) => item.plantId === plant.id);
+    const scans = plantScanIds(data, plant.id);
+    const plans = data.plans.filter((item) => item.plantId === plant.id || scans.has(item.diagnosisId));
+    const photos = [...data.diagnoses.filter((item) => scans.has(item.id)).map((item) => item.photoUri), ...data.journal.filter((item) => item.plantId === plant.id).flatMap((item) => [item.photoUri, ...(item.photos ?? [])])];
     // Every schedule step and check-in of this plant goes with it, so its reminders stop too.
     await Promise.all(plans.map((item) => item.schedule?.notificationIds?.length ? syncSlotReminders(plant.name, [], false, item.schedule.notificationIds).catch(() => []) : Promise.resolve([])));
     await Promise.all(plans.map((item) => cancelCheckIn(item.reminderId).catch(() => undefined)));
     try {
-      await update((old) => removePlantData(old, plant.id));
+      const kept: { data?: LocalData } = {};
+      await update((old) => (kept.data = removePlantData(old, plant.id)));
+      // Photo files nothing shows any more are freed from the phone.
+      const after = kept.data;
+      if (after) photos.forEach((uri) => deleteFileIfUnused(after, uri));
       setConfirmDelete(false); toast(`${plant.name} deleted`, 'trash'); goHome(); router.push('/plants');
     } catch { setConfirmDelete(false); setMessage('Plant was not deleted.'); }
   };
@@ -284,7 +291,7 @@ export default function Journal() {
       title={deletingEntry?.kind === 'diagnosis' ? 'Delete this diagnosis?' : 'Delete this entry?'}
       message={deletingEntry?.kind === 'diagnosis' ? `${summary(deletingEntry.text)}. It is removed from this plant, History and the Gallery, with the care plan and schedule steps made from it. ${plant.name} stays.` : `${plant.name} and its other entries stay.`}
       actions={[{ label: 'Delete', kind: 'danger', onPress: () => void removeEntry() }, { label: 'Cancel', kind: 'plain', onPress: () => setDeletingEntry(null) }]} />
-    <Dialog visible={confirmDelete} onClose={() => setConfirmDelete(false)} icon="trash-outline" color={theme.danger} title={`Delete ${plant.name}?`} message="Its care plans, schedule steps, reminders and journal are removed. Scans stay in History." actions={[
+    <Dialog visible={confirmDelete} onClose={() => setConfirmDelete(false)} icon="trash-outline" color={theme.danger} title={`Delete ${plant.name}?`} message="Its scans in History, care plans, schedule steps, reminders, journal and photos are removed." actions={[
       { label: 'Delete', kind: 'danger', onPress: () => { setLeaving(true); void removePlant(); } },
       { label: 'Cancel', kind: 'plain', onPress: () => setConfirmDelete(false) },
     ]} />

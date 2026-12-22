@@ -78,7 +78,7 @@ export default function Gallery() {
         {open ? <View style={s.caption}>
           <Text style={s.captionTitle}>{plantName(open.plantId) ?? (scanOf(open) ? scanOf(open)!.crop : 'Photo')}</Text>
           <Text style={s.captionText}>{formatDateTime(open.createdAt)}{scanOf(open) ? `  ·  Scan: ${displayCondition(scanOf(open)!.condition)}` : ''}</Text>
-          {scanOf(open) ? <Pressable accessibilityRole="link" onPress={() => { const id = open.diagnosisId!; setOpenIndex(null); router.push({ pathname: '/result', params: { id, view: '1' } }); }} hitSlop={8}><Text style={s.captionLink}>See scan result</Text></Pressable> : null}
+          {scanOf(open) ? <Pressable accessibilityRole="link" onPress={() => { const id = open.diagnosisId!; setOpenIndex(null); setTimeout(() => router.push({ pathname: '/result', params: { id, view: '1' } }), 350); }} hitSlop={8}><Text style={s.captionLink}>See scan result</Text></Pressable> : null}
         </View> : null}
         <Dialog visible={!!deleting} onClose={() => setDeleting(null)} icon="trash-outline" color={theme.danger} title="Delete this photo?"
           message={deleting?.diagnosisId ? 'It is removed everywhere in the app. The scan result stays in History, without the photo.' : 'It is removed everywhere in the app, including the plant journal.'}

@@ -12,6 +12,8 @@ import { useWelcomeSeen } from '../services/onboarding/welcome';
 import { font, isDark, theme } from '../theme';
 import { useThemeVersion } from '../useThemeVersion';
 import AppSplash, { useMinimumTime } from '../components/AppSplash';
+import { initNotifications } from '../services/reminders/local';
+import { useEffect } from 'react';
 
 const tabScreens = ['index', 'schedule', 'plants', 'history', 'welcome'];
 
@@ -29,6 +31,8 @@ function Screens() {
 
 export default function Layout() {
   useThemeVersion();
+  // Reminders that fire while the app is open must show too (iPhone hides them without a handler).
+  useEffect(() => { initNotifications(); }, []);
   // One font family for the whole app. Bundled with the app, so it works offline and in Expo Go.
   const [loaded, failed] = useFonts({
     [font.regular]: PlusJakartaSans_400Regular,

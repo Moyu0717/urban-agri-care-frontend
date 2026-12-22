@@ -85,9 +85,10 @@ export const mimeFor = (uri: string) => mimeTypes[uri.split('?')[0].split('.').p
 //   return adaptDiagnosis(await requestJson('/diagnose', { method: 'POST', body: form }, signal, timeout));
 // }
 
-export async function diagnosePhoto(uri: string, signal?: AbortSignal): Promise<DiagnoseResult> {
+/** `source: 'gallery'`: the photo can't be retaken, so the backend answers it without the strict camera policy. */
+export async function diagnosePhoto(uri: string, signal?: AbortSignal, source: 'camera' | 'gallery' = 'camera'): Promise<DiagnoseResult> {
   const timeout = Number(process.env.EXPO_PUBLIC_DIAGNOSE_TIMEOUT_MS) > 0 ? Number(process.env.EXPO_PUBLIC_DIAGNOSE_TIMEOUT_MS) : 30000;
-  return adaptDiagnosis(await uploadPhoto('/diagnose', uri, signal, timeout));
+  return adaptDiagnosis(await uploadPhoto(source === 'gallery' ? '/diagnose?source=gallery' : '/diagnose', uri, signal, timeout));
 }
 
 /** POSTs the photo as multipart field `file` to `path` and returns the parsed JSON answer. */

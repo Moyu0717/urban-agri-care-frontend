@@ -44,13 +44,13 @@ function LiveScan() {
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
 
-  const analyse = useCallback(async (uri: string) => {
+  const analyse = useCallback(async (uri: string, from: 'camera' | 'library') => {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
     setError(''); setOtherPlant(null); setGuesses(null); setRetakeTips([]); setRunning(true);
     try {
-      const result = await diagnosePhoto(uri, controller.signal);
+      const result = await diagnosePhoto(uri, controller.signal, from === 'library' ? 'gallery' : 'camera');
       const { diagnosis, guidance } = toDiagnosis(result, uid('scan'), uri);
       await update((data) => ({ ...data, diagnoses: [...data.diagnoses, diagnosis], guidance: guidance ? [...data.guidance.filter((item) => item.id !== guidance.id), guidance] : data.guidance }));
       if (!controller.signal.aborted) router.replace({ pathname: '/result', params: { id: diagnosis.id } });
@@ -74,7 +74,7 @@ function LiveScan() {
       const uri = await choosePhoto(source);
       if (!uri) return;
       setPhoto(uri); setSource(source);
-      void analyse(uri);
+      void analyse(uri, source);
     } catch (cause) { setError(cause instanceof Error ? apiMessage(cause.message) : String(cause)); }
   };
   // The user knows which guess is right: save it as their choice and open the result.
@@ -102,7 +102,7 @@ function LiveScan() {
       <View style={{ flex: 1 }}><Text style={s.tipText}>{t(tip.label)}</Text><Text style={s.tipHint}>{t(tip.hint)}</Text></View>
     </View>)}</View> : null}
     {running ? <Button label="Cancel" icon="close" onPress={cancel} outline /> : <View style={{ gap: 10 }}>
-      {photo && error ? <Button label="Retry" icon="refresh" onPress={() => void analyse(photo)} /> : null}
+      {photo && error ? <Button label="Retry" icon="refresh" onPress={() => void analyse(photo, source)} /> : null}
       <Button label={otherPlant ? 'Scan Another Leaf' : 'Take Photo'} icon="camera-outline" onPress={() => void pick('camera')} outline={!!(photo && error)} />
       <Button label="Choose from Gallery" icon="images-outline" onPress={() => void pick('library')} outline />
       <Button label={L('Live camera scan', 'Imbasan kamera langsung')} icon="videocam-outline" onPress={() => router.push('/live-scan')} outline />

@@ -10,7 +10,7 @@ from typing import List, Literal, Optional
 from pydantic import BaseModel, Field
 from dotenv import load_dotenv
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -158,18 +158,22 @@ def second_opinion(top):
 
 @app.post("/diagnose")
 async def diagnose_leaf(
-    file: UploadFile = File(...)
+    file: UploadFile = File(...),
+    source: str = Query("camera"),
 ):
     image_bytes = await read_upload(file)
+    # A gallery photo can't be retaken: answer it like before the strict answer policy, and when even that
+    # isn't sure, offer the best guesses instead of retake tips.
+    gallery = source == "gallery"
 
     try:
-        diagnosis = diagnose_image(image_bytes)
+        diagnosis = diagnose_image(image_bytes, strict=False) if gallery else diagnose_image(image_bytes)
     except UnsupportedLeafError as error:
         # A leaf, but not of a plant we diagnose: try to at least name it.
         return await unsupported_leaf_response(image_bytes, str(error))
     except NotSureError as error:
         # Same 422 and message as before; the two best guesses (second opinion) and retake tips come with it.
-        return await not_sure_response(image_bytes, error)
+        return await not_sure_response(image_bytes, error, gallery=gallery)
     except LowQualityImageError as error:
         raise HTTPException(
             status_code=422,
@@ -195,7 +199,7 @@ async def diagnose_leaf(
 
     # 5. Pl@ntNet must not name a different plant (the answer policy). Real-world photos of one crop can look
     # like another crop to our model; a disease answer for the wrong plant is never given.
-    mismatch = await plant_mismatch(image_bytes, label)
+    mismatch = await plant_mismatch(image_bytes, label, strict=not gallery)
     if mismatch is not None:
         return mismatch
 
@@ -230,7 +234,19 @@ async def diagnose_leaf(
     
 
 
-async def not_sure_response(image_bytes, error, plant_name=None):
+GALLERY_NOT_SURE_MESSAGE = ("The AI isn't sure about this photo. If you know which of its best guesses is right, "
+                            "pick it, or choose another photo.")
+
+
+async def not_sure_response(image_bytes, error, plant_name=None, gallery=False):
+    if gallery:
+        # Gallery photos can't be retaken: no retake tips, always the best guesses.
+        return JSONResponse(status_code=422, content={
+            "detail": GALLERY_NOT_SURE_MESSAGE, "supported": True, "reason": getattr(error, "reason", "low_confidence"),
+            "second_opinion": second_opinion(error.top), "retake_tips": [], "retake_tip_text": [],
+            **({"detail": f"This looks like a {plant_name} leaf, not the plant the AI first guessed. Try another photo of the leaf."} if plant_name else {}),
+            **({"plant_name": plant_name} if plant_name else {}),
+        })
     tips = await run_in_threadpool(retake_tips, image_bytes, getattr(error, "reason", "low_confidence"))
     detail = str(error)
     if plant_name:
@@ -271,7 +287,7 @@ def plantnet_group(plant):
     return ""
 
 
-async def plant_mismatch(image_bytes, label):
+async def plant_mismatch(image_bytes, label, strict=True):
     """A 422 when Pl@ntNet names a different plant than the disease answer, else None.
 
     Only with ``verify_crop_with_plantnet`` and a Pl@ntNet key. Without them, chilli and bell pepper answers
@@ -282,7 +298,8 @@ async def plant_mismatch(image_bytes, label):
     if not policy.get("verify_crop_with_plantnet"):
         return None
     group = LABEL_GROUP.get(label.split("___", 1)[0])
-    capsicum_strict = bool(policy.get("capsicum_needs_plantnet")) and group == "capsicum"
+    # Gallery photos (strict=False): only a clear "this is another plant" from Pl@ntNet stops the answer.
+    capsicum_strict = strict and bool(policy.get("capsicum_needs_plantnet")) and group == "capsicum"
     plant = await run_in_threadpool(identify_plant, image_bytes)
     if plant is None:  # No key, quota used up or Pl@ntNet failed.
         if capsicum_strict:
@@ -296,13 +313,19 @@ async def plant_mismatch(image_bytes, label):
                 if capsicum_strict else None)
     if named == group:
         return None
+    if named and named != group and not strict:
+        # Gallery photo: the leaf checks already passed, and Pl@ntNet often mixes up tomato and potato leaves
+        # (both Solanum), so the disease model's own answer stands (as it did before the strict policy).
+        return None
     if named and named != group:
         # Pl@ntNet sees another of our crops: name it, ask for a clearer photo, never give the other crop's disease.
         return await not_sure_response(image_bytes, NotSureError(NOT_SURE_MESSAGE, [], reason="plant_mismatch"),
-                                       plant_name=named if named != "capsicum" else "chilli or pepper")
+                                       plant_name=named if named != "capsicum" else "chilli or pepper", gallery=not strict)
     if plant.get("confidence") == "high":
         # Confidently another plant altogether: name only, like any other unsupported leaf.
         return await unsupported_leaf_response(image_bytes, UNSUPPORTED_LEAF_MESSAGE, plant)
+    if not strict:
+        return None
     return await not_sure_response(image_bytes, NotSureError(NOT_SURE_MESSAGE, [], reason="plant_mismatch"))
 
 

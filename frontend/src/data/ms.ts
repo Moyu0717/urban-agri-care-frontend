@@ -41,6 +41,7 @@ export const ms: Record<string, string> = {
   'Hot day ({t}°C): water early in the morning at the base.': 'Hari panas ({t}°C): siram awal pagi di pangkal pokok.',
   'Normal day: follow your care steps as planned.': 'Hari biasa: ikut langkah rawatan seperti dirancang.',
   "Humid day: high fungus risk. Check {plant}'s leaves for new spots.": 'Hari lembap: risiko kulat tinggi. Periksa daun {plant} untuk bintik baharu.',
+  'Rain forecast today: {task} Only if the soil is still dry.': 'Ramalan hujan hari ini: {task} Hanya jika tanah masih kering.',
 
   'Now: {temp}°C · {humidity}% humid · {sky}': 'Sekarang: {temp}°C · lembap {humidity}% · {sky}',
   'Today: up to {temp}°C · {rain} mm rain · {humidity}% humid': 'Hari ini: hingga {temp}°C · hujan {rain} mm · lembap {humidity}%',
