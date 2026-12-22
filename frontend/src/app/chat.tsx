@@ -65,7 +65,8 @@ export default function LeafChat() {
     `Hai! Imbasan ini menunjukkan **${conditionName(diagnosis.label)}**. Tanya apa sahaja tentang daun ini.`);
 
   // The keyboard covers the bottom of the screen: lift the typing bar to sit just above it.
-  const lift = keyboard > 0 ? Math.max(0, keyboard - (Platform.OS === 'ios' ? insets.bottom : 0)) : 0;
+  // Android (Expo Go) already shrinks the window for the keyboard, so only iOS needs the lift.
+  const lift = Platform.OS === 'ios' && keyboard > 0 ? Math.max(0, keyboard - insets.bottom) : 0;
   return <SafeAreaView style={s.safe} edges={['top', 'left', 'right', 'bottom']}>
     {header}
     <ScrollView ref={list} style={{ flex: 1 }} contentContainerStyle={s.list} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
